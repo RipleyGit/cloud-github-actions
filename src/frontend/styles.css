@@ -350,6 +350,7 @@ button.cga-step:hover:not(:disabled) { background: var(--cga-hover); }
 button.cga-step:disabled { cursor: default; }
 
 .cga-log {
+  position: relative; /* 定位日志行时 offsetTop 以日志框为基准 */
   margin: 2px 12px 8px 30px;
   border: 1px solid var(--cga-border);
   border-radius: 6px;
@@ -405,3 +406,71 @@ button.cga-step:disabled { cursor: default; }
 }
 .cga-row--inline { align-items: center; }
 .cga-row--inline input { flex: 1; min-width: 0; }
+
+/* ---- 二期：定位高亮、诊断/部署/artifacts 面板、当前提交徽标 ---- */
+.cga-log__line.is-focused { outline: 1px solid var(--cga-failure); outline-offset: -1px; }
+
+.cga-panel {
+  margin: 8px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--cga-border);
+  border-radius: 6px;
+  background: var(--cga-surface);
+  font-size: 13px;
+}
+.cga-panel--failure { border-left: 3px solid var(--cga-failure); }
+.cga-panel--waiting { border-left: 3px solid var(--cga-running); }
+.cga-panel__head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.cga-panel__title { font-weight: 600; margin-right: auto; }
+
+.cga-diag-job + .cga-diag-job { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--cga-border); }
+.cga-diag-job__name { font-weight: 600; margin-bottom: 4px; }
+.cga-annotations { list-style: none; margin: 0; padding: 0; }
+.cga-annotation { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; }
+.cga-annotation__level { flex-shrink: 0; font-size: 11px; font-weight: 600; }
+.cga-annotation--failure .cga-annotation__level { color: var(--cga-failure); }
+.cga-annotation--warning .cga-annotation__level { color: var(--cga-warning); }
+.cga-annotation--notice .cga-annotation__level { color: var(--cga-accent); }
+.cga-annotation__msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cga-annotation .cga-link { flex-shrink: 0; }
+.cga-diag-md {
+  width: 100%;
+  height: 220px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--cga-border);
+  border-radius: 6px;
+  background: var(--cga-bg);
+  color: var(--cga-text);
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
+
+.cga-artifacts { list-style: none; margin: 0; padding: 0; }
+.cga-artifact { display: flex; align-items: center; gap: 8px; padding: 3px 0; flex-wrap: wrap; }
+.cga-artifact__name { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
+.cga-artifact__saved { font-size: 11px; overflow-wrap: anywhere; }
+.cga-deploy-actions { margin-top: 8px; }
+.cga-deploy-actions input {
+  padding: 4px 8px;
+  border: 1px solid var(--cga-border);
+  border-radius: 6px;
+  background: var(--cga-bg);
+  color: var(--cga-text);
+  font: inherit;
+}
+
+.cga-head-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--cga-border);
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.cga-head-badge--success { color: var(--cga-success); border-color: var(--cga-success); }
+.cga-head-badge--failure { color: var(--cga-failure); border-color: var(--cga-failure); }
+.cga-head-badge--active { color: var(--cga-running); border-color: var(--cga-running); }
+.cga-head-badge--none { color: var(--cga-muted); }

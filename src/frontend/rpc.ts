@@ -1,8 +1,9 @@
 // 对 api.rpc 的类型化封装：自动带上 ?path=，把 {ok:false} 转成 RpcError 抛出。
 
 import type {
-  ConfigInput, ConfigView, DispatchRequest, DispatchResult, ErrorCode, JobLogs, ProjectContext, RpcResult, RunAction,
-  RunDetail, RunList, SaveConfigResult, Workflow, WorkflowInputs,
+  Artifact, ArtifactDownloadResult, ConfigInput, ConfigView, DispatchRequest, DispatchResult, ErrorCode, HeadStatus,
+  JobLogs, PendingDeployment, ProjectContext, ReviewRequest, RpcResult, RunAction, RunDetail, RunDiagnosis, RunList,
+  SaveConfigResult, Workflow, WorkflowInputs,
 } from '../shared/types';
 import type { PluginAPI } from './host';
 
@@ -58,6 +59,13 @@ export function createClient(api: PluginAPI, projectPath: string) {
     runAction: (runId: number, action: RunAction) =>
       call<{ accepted: true }>('POST', url(`/runs/${runId}/${action}`), {}),
     rerunJob: (jobId: number) => call<{ accepted: true }>('POST', url(`/jobs/${jobId}/rerun`), {}),
+    diagnosis: (runId: number) => call<RunDiagnosis>('GET', url(`/runs/${runId}/diagnosis`)),
+    artifacts: (runId: number) => call<Artifact[]>('GET', url(`/runs/${runId}/artifacts`)),
+    downloadArtifact: (id: number) => call<ArtifactDownloadResult>('POST', url(`/artifacts/${id}/download`), {}),
+    pendingDeployments: (runId: number) => call<PendingDeployment[]>('GET', url(`/runs/${runId}/pending-deployments`)),
+    reviewDeployments: (runId: number, req: ReviewRequest) =>
+      call<{ accepted: true }>('POST', url(`/runs/${runId}/pending-deployments`), req),
+    headStatus: (sha: string) => call<HeadStatus>('GET', url('/head-status', { sha })),
   };
 }
 

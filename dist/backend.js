@@ -102,17 +102,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path4) {
-      const ctrl = callVisitor(key, node, visitor, path4);
+    function visit_(key, node, visitor, path5) {
+      const ctrl = callVisitor(key, node, visitor, path5);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path4, ctrl);
-        return visit_(key, ctrl, visitor, path4);
+        replaceNode(key, path5, ctrl);
+        return visit_(key, ctrl, visitor, path5);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path4 = Object.freeze(path4.concat(node));
+          path5 = Object.freeze(path5.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path4);
+            const ci = visit_(i, node.items[i], visitor, path5);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -123,13 +123,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path4 = Object.freeze(path4.concat(node));
-          const ck = visit_("key", node.key, visitor, path4);
+          path5 = Object.freeze(path5.concat(node));
+          const ck = visit_("key", node.key, visitor, path5);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path4);
+          const cv = visit_("value", node.value, visitor, path5);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -150,17 +150,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path4) {
-      const ctrl = await callVisitor(key, node, visitor, path4);
+    async function visitAsync_(key, node, visitor, path5) {
+      const ctrl = await callVisitor(key, node, visitor, path5);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path4, ctrl);
-        return visitAsync_(key, ctrl, visitor, path4);
+        replaceNode(key, path5, ctrl);
+        return visitAsync_(key, ctrl, visitor, path5);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path4 = Object.freeze(path4.concat(node));
+          path5 = Object.freeze(path5.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path4);
+            const ci = await visitAsync_(i, node.items[i], visitor, path5);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -171,13 +171,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path4 = Object.freeze(path4.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path4);
+          path5 = Object.freeze(path5.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path5);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path4);
+          const cv = await visitAsync_("value", node.value, visitor, path5);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -204,23 +204,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path4) {
+    function callVisitor(key, node, visitor, path5) {
       if (typeof visitor === "function")
-        return visitor(key, node, path4);
+        return visitor(key, node, path5);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path4);
+        return visitor.Map?.(key, node, path5);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path4);
+        return visitor.Seq?.(key, node, path5);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path4);
+        return visitor.Pair?.(key, node, path5);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path4);
+        return visitor.Scalar?.(key, node, path5);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path4);
+        return visitor.Alias?.(key, node, path5);
       return void 0;
     }
-    function replaceNode(key, path4, node) {
-      const parent = path4[path4.length - 1];
+    function replaceNode(key, path5, node) {
+      const parent = path5[path5.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -832,10 +832,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path4, value) {
+    function collectionFromPath(schema, path5, value) {
       let v = value;
-      for (let i = path4.length - 1; i >= 0; --i) {
-        const k = path4[i];
+      for (let i = path5.length - 1; i >= 0; --i) {
+        const k = path5[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -854,7 +854,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path4) => path4 == null || typeof path4 === "object" && !!path4[Symbol.iterator]().next().done;
+    var isEmptyPath = (path5) => path5 == null || typeof path5 === "object" && !!path5[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -884,11 +884,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path4, value) {
-        if (isEmptyPath(path4))
+      addIn(path5, value) {
+        if (isEmptyPath(path5))
           this.add(value);
         else {
-          const [key, ...rest] = path4;
+          const [key, ...rest] = path5;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -902,8 +902,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path4) {
-        const [key, ...rest] = path4;
+      deleteIn(path5) {
+        const [key, ...rest] = path5;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -917,8 +917,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path4, keepScalar) {
-        const [key, ...rest] = path4;
+      getIn(path5, keepScalar) {
+        const [key, ...rest] = path5;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -936,8 +936,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path4) {
-        const [key, ...rest] = path4;
+      hasIn(path5) {
+        const [key, ...rest] = path5;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -947,8 +947,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path4, value) {
-        const [key, ...rest] = path4;
+      setIn(path5, value) {
+        const [key, ...rest] = path5;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -3463,9 +3463,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path4, value) {
+      addIn(path5, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path4, value);
+          this.contents.addIn(path5, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -3540,14 +3540,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path4) {
-        if (Collection.isEmptyPath(path4)) {
+      deleteIn(path5) {
+        if (Collection.isEmptyPath(path5)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path4) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path5) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -3562,10 +3562,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path4, keepScalar) {
-        if (Collection.isEmptyPath(path4))
+      getIn(path5, keepScalar) {
+        if (Collection.isEmptyPath(path5))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path4, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path5, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -3576,10 +3576,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path4) {
-        if (Collection.isEmptyPath(path4))
+      hasIn(path5) {
+        if (Collection.isEmptyPath(path5))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path4) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path5) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -3596,13 +3596,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path4, value) {
-        if (Collection.isEmptyPath(path4)) {
+      setIn(path5, value) {
+        if (Collection.isEmptyPath(path5)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path4), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path5), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path4, value);
+          this.contents.setIn(path5, value);
         }
       }
       /**
@@ -5558,9 +5558,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path4) => {
+    visit.itemAtPath = (cst, path5) => {
       let item = cst;
-      for (const [field, index] of path4) {
+      for (const [field, index] of path5) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -5569,23 +5569,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path4) => {
-      const parent = visit.itemAtPath(cst, path4.slice(0, -1));
-      const field = path4[path4.length - 1][0];
+    visit.parentCollection = (cst, path5) => {
+      const parent = visit.itemAtPath(cst, path5.slice(0, -1));
+      const field = path5[path5.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path4, item, visitor) {
-      let ctrl = visitor(item, path4);
+    function _visit(path5, item, visitor) {
+      let ctrl = visitor(item, path5);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path4.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path5.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -5596,10 +5596,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path4);
+            ctrl = ctrl(item, path5);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path4) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path5) : ctrl;
     }
     exports2.visit = visit;
   }
@@ -6893,14 +6893,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs4 = this.flowScalar(this.type);
+              const fs6 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs4, sep: [] });
+                map.items.push({ start, key: fs6, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs4);
+                this.stack.push(fs6);
               } else {
-                Object.assign(it, { key: fs4, sep: [] });
+                Object.assign(it, { key: fs6, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -7028,13 +7028,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs4 = this.flowScalar(this.type);
+              const fs6 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs4, sep: [] });
+                fc.items.push({ start: [], key: fs6, sep: [] });
               else if (it.sep)
-                this.stack.push(fs4);
+                this.stack.push(fs6);
               else
-                Object.assign(it, { key: fs4, sep: [] });
+                Object.assign(it, { key: fs6, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -7343,8 +7343,8 @@ var require_dist = __commonJS({
 
 // src/backend/server.ts
 var import_http6 = __toESM(require("http"));
-var import_path3 = __toESM(require("path"));
-var import_fs3 = __toESM(require("fs"));
+var import_path4 = __toESM(require("path"));
+var import_fs5 = __toESM(require("fs"));
 
 // src/shared/types.ts
 var RUN_STATUS_FILTERS = [
@@ -7699,6 +7699,7 @@ ${CONFIG_DIR}/
 
 // src/backend/github.client.ts
 var import_crypto = __toESM(require("crypto"));
+var import_fs3 = __toESM(require("fs"));
 var EtagCache = class {
   constructor(max = 500) {
     this.max = max;
@@ -7795,9 +7796,47 @@ var GithubClient = class {
     if (!res.ok) throw await toGithubError(res);
     return readTail(res, maxBytes);
   }
-  async send(url, init) {
+  /**
+   * 把需要跳转到签名地址的二进制内容（artifact zip）流式写入 destFile。
+   * 先写 destFile.part，完成后再改名；超过 maxBytes 时中止并删除临时文件。跳转后的请求不带 token。
+   */
+  async downloadToFile(apiPath, destFile, maxBytes) {
+    let res = await this.send(this.opts.apiBase + apiPath, { method: "GET", headers: this.headers(), redirect: "manual" }, 6e4);
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      if (!location || !/^https:\/\//i.test(location)) throw new AppError("GITHUB_ERROR", "GitHub \u8FD4\u56DE\u4E86\u65E0\u6548\u7684\u4E0B\u8F7D\u5730\u5740");
+      res = await this.send(location, { method: "GET", redirect: "follow" }, 10 * 6e4);
+    }
+    if (res.status === 410) throw new AppError("GITHUB_ERROR", "artifact \u5DF2\u8FC7\u671F\uFF0CGitHub \u4E0D\u518D\u4FDD\u7559", 410);
+    if (!res.ok) throw await toGithubError(res);
+    if (!res.body) throw new AppError("GITHUB_ERROR", "GitHub \u8FD4\u56DE\u4E86\u7A7A\u5185\u5BB9");
+    const tmp = `${destFile}.part`;
+    const out = import_fs3.default.createWriteStream(tmp, { mode: 384 });
+    let bytes = 0;
     try {
-      return await this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(this.opts.timeoutMs ?? 15e3) });
+      const reader = res.body.getReader();
+      for (; ; ) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.length;
+        if (bytes > maxBytes) {
+          await reader.cancel();
+          throw new AppError("BAD_REQUEST", `artifact \u8D85\u8FC7 ${Math.round(maxBytes / 1024 / 1024)} MB\uFF0C\u8BF7\u5728 GitHub \u7F51\u9875\u4E0B\u8F7D`);
+        }
+        if (!out.write(value)) await new Promise((r) => out.once("drain", () => r()));
+      }
+      await new Promise((resolve, reject) => out.end((err) => err ? reject(err) : resolve()));
+      await import_fs3.default.promises.rename(tmp, destFile);
+      return bytes;
+    } catch (e) {
+      out.destroy();
+      await import_fs3.default.promises.rm(tmp, { force: true });
+      throw e;
+    }
+  }
+  async send(url, init, timeoutMs = this.opts.timeoutMs ?? 15e3) {
+    try {
+      return await this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
       const name = e instanceof Error ? e.name : "";
       throw new AppError("GITHUB_ERROR", name === "TimeoutError" ? "\u8BF7\u6C42 GitHub \u8D85\u65F6" : `\u65E0\u6CD5\u8FDE\u63A5 GitHub\uFF1A${e.message}`);
@@ -8014,7 +8053,214 @@ function validateRef(ref) {
   return ref;
 }
 
+// src/backend/diagnose.ts
+var LEVELS = ["failure", "warning", "notice"];
+var MAX_MESSAGE = 2e3;
+function mapAnnotation(a) {
+  const level = LEVELS.includes(a.annotation_level) ? a.annotation_level : "notice";
+  const message = String(a.message ?? "").slice(0, MAX_MESSAGE);
+  const out = { level, title: String(a.title ?? ""), message };
+  const p = typeof a.path === "string" ? a.path : "";
+  if (p && p !== ".github" && !p.startsWith("/") && !p.split("/").includes("..")) {
+    out.file = p;
+    if (Number.isInteger(a.start_line) && a.start_line > 0) out.fileLine = a.start_line;
+  }
+  return out;
+}
+var LEVEL_KIND = { failure: "error", warning: "warning", notice: "notice" };
+function locateAnnotations(annotations, byStep) {
+  const candidates = [];
+  for (const [step, lines] of byStep) {
+    for (const line of lines) {
+      if (line.kind === "error" || line.kind === "warning" || line.kind === "notice") candidates.push({ step, line, used: false });
+    }
+  }
+  candidates.sort((a, b) => a.line.n - b.line.n);
+  return annotations.map((a) => {
+    const first = (a.message.split("\n")[0] ?? "").trim();
+    if (!first) return a;
+    const hit = candidates.find((c) => !c.used && c.line.kind === LEVEL_KIND[a.level] && c.line.text.trim() === first) ?? candidates.find((c) => !c.used && c.line.text.trim() === first);
+    if (!hit) return a;
+    hit.used = true;
+    return { ...a, step: hit.step, line: hit.line.n };
+  });
+}
+var FENCE = "```";
+function fenceSafe(s) {
+  return s.replace(/`{3,}/g, (m) => m.replace(/`/g, "'"));
+}
+function buildDiagnosisMarkdown(run2, repo, jobs) {
+  const out = [];
+  out.push(`## CI \u5931\u8D25\uFF1A${run2.name} #${run2.runNumber}`);
+  out.push("");
+  out.push(`- \u4ED3\u5E93\uFF1A${repo}`);
+  out.push(`- \u5206\u652F\uFF1A${run2.branch ?? "\uFF08\u65E0\uFF09"}\uFF0C\u63D0\u4EA4\uFF1A${run2.headSha.slice(0, 12)}`);
+  out.push(`- \u89E6\u53D1\uFF1A${run2.event}\uFF0C\u7B2C ${run2.runAttempt} \u6B21\u5C1D\u8BD5`);
+  out.push(`- \u94FE\u63A5\uFF1A${run2.htmlUrl}`);
+  if (jobs.length === 0) {
+    out.push("", "\u6CA1\u6709\u627E\u5230\u5931\u8D25\u7684 job\u3002");
+    return out.join("\n");
+  }
+  for (const job of jobs) {
+    out.push("", `### Job\uFF1A${job.jobName}\uFF08${job.conclusion ?? "\u672A\u77E5"}\uFF09`);
+    const notable = job.annotations.filter((a) => a.level !== "notice");
+    if (notable.length) {
+      out.push("", "\u62A5\u9519\u4E0E\u8B66\u544A\uFF1A");
+      for (const a of notable) {
+        const loc = a.file ? ` \`${a.file}${a.fileLine ? `:${a.fileLine}` : ""}\`` : "";
+        out.push(`- [${a.level}]${loc} ${a.message.split("\n")[0]}`);
+      }
+    }
+    for (const st of job.failedSteps) {
+      out.push("", `\u5931\u8D25\u7684 step ${st.number}\u300C${st.name}\u300D\u65E5\u5FD7\u6700\u540E ${st.tail.length} \u884C\uFF1A`, "", FENCE);
+      for (const l of st.tail) out.push(fenceSafe(l.text));
+      out.push(FENCE);
+    }
+    if (job.logNote) out.push("", `\uFF08${job.logNote}\uFF09`);
+  }
+  out.push("", "\u8BF7\u6839\u636E\u4EE5\u4E0A\u4FE1\u606F\u5206\u6790\u5931\u8D25\u539F\u56E0\uFF0C\u6307\u51FA\u9700\u8981\u4FEE\u6539\u7684\u6587\u4EF6\u548C\u4F4D\u7F6E\u3002");
+  return out.join("\n");
+}
+var FAILED_CONCLUSIONS = /* @__PURE__ */ new Set(["failure", "timed_out", "startup_failure"]);
+function pickFailedSteps(steps, byStep, all, tailLines) {
+  const failed = steps.filter((s) => s.conclusion && FAILED_CONCLUSIONS.has(s.conclusion));
+  if (failed.length === 0) {
+    return all.length ? [{ number: 0, name: "\u6574\u4E2A job", tail: all.slice(-tailLines) }] : [];
+  }
+  return failed.map((s) => ({ number: s.number, name: s.name, tail: (byStep.get(s.number) ?? []).slice(-tailLines) }));
+}
+
+// src/backend/logs.parse.ts
+var ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+var TS_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z) ?/;
+var CMD_RE = /^##\[(group|endgroup|error|warning|notice|debug)\]/;
+function stripAnsi(s) {
+  return s.replace(ANSI_RE, "");
+}
+function parseLogText(raw) {
+  const text = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
+  const rows = text.split(/\r?\n/);
+  if (rows.length && rows[rows.length - 1] === "") rows.pop();
+  const out = [];
+  let depth = 0;
+  let n = 0;
+  for (const row of rows) {
+    n++;
+    let body = row;
+    let tsMs = null;
+    const m = TS_RE.exec(body);
+    if (m && m[1]) {
+      tsMs = Date.parse(m[1]);
+      body = body.slice(m[0].length);
+    }
+    body = stripAnsi(body);
+    if (body.startsWith("##[start-action")) {
+      depth++;
+      continue;
+    }
+    if (body.startsWith("##[end-action")) {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    let kind = "plain";
+    const cmd = CMD_RE.exec(body);
+    if (cmd && cmd[1]) {
+      kind = cmd[1];
+      body = body.slice(cmd[0].length);
+    } else if (body.startsWith("[command]")) {
+      kind = "command";
+      body = body.slice("[command]".length);
+    }
+    const marker = kind === "group" && body.startsWith("Run ") || kind === "plain" && (body === "Post job cleanup." || body.startsWith("Cleaning up orphan processes"));
+    out.push({ n, kind, text: body, tsMs, marker, depth });
+  }
+  return out;
+}
+function assignSteps(lines, steps) {
+  const started = steps.filter((s) => s.startedAt).map((s) => ({ number: s.number, startMs: Date.parse(s.startedAt) })).filter((s) => !Number.isNaN(s.startMs)).sort((a, b) => a.number - b.number);
+  const result = /* @__PURE__ */ new Map();
+  if (started.length === 0) return result;
+  for (const s of started) result.set(s.number, []);
+  let i = 0;
+  for (const line of lines) {
+    if (line.tsMs !== null) {
+      while (i + 1 < started.length && line.tsMs >= started[i + 1].startMs + 1e3) i++;
+      const next = started[i + 1];
+      if (next && line.marker && line.depth === 0 && line.tsMs >= next.startMs) i++;
+    }
+    const step = started[i];
+    result.get(step.number).push({ n: line.n, kind: line.kind, text: line.text });
+  }
+  return result;
+}
+function toLogLines(lines) {
+  return lines.map((l) => ({ n: l.n, kind: l.kind, text: l.text }));
+}
+
+// src/backend/logs.service.ts
+var MAX_LOG_BYTES = 32 * 1024 * 1024;
+var DEFAULT_TAIL = 1e3;
+var MAX_TAIL = 5e3;
+var RETRY_MS = 5e3;
+var completedCache = /* @__PURE__ */ new Map();
+var CACHE_MAX = 10;
+function cacheSet(key, value) {
+  completedCache.delete(key);
+  completedCache.set(key, value);
+  if (completedCache.size > CACHE_MAX) {
+    const oldest = completedCache.keys().next().value;
+    if (oldest !== void 0) completedCache.delete(oldest);
+  }
+}
+function clampTail(raw) {
+  if (!raw) return DEFAULT_TAIL;
+  return Math.min(Math.max(1, raw), MAX_TAIL);
+}
+async function loadJobLog(s, jobId) {
+  const job = await s.client.get(`${s.repoPath}/actions/jobs/${jobId}`);
+  const status = job.status;
+  const steps = (job.steps ?? []).map((st) => ({ number: st.number, startedAt: st.started_at ?? null }));
+  if (status !== "completed" && !steps.some((st) => st.startedAt)) {
+    return { ready: false, status, job, reason: "job \u8FD8\u6CA1\u6709\u5F00\u59CB\u8FD0\u884C" };
+  }
+  const cacheKey = `${s.repo.ref.host}/${s.repo.ref.owner}/${s.repo.ref.repo}#${jobId}#${job.run_attempt ?? 1}`;
+  let parsed = status === "completed" ? completedCache.get(cacheKey) : void 0;
+  if (!parsed) {
+    const res = await s.client.getLogText(`${s.repoPath}/actions/jobs/${jobId}/logs`, MAX_LOG_BYTES);
+    if (!res) {
+      return {
+        ready: false,
+        status,
+        job,
+        reason: isActiveStatus(status) ? "\u65E5\u5FD7\u8FD8\u5728\u751F\u6210\u4E2D\uFF0C\u7A0D\u540E\u81EA\u52A8\u91CD\u8BD5" : "GitHub \u6682\u65F6\u6CA1\u6709\u8FD4\u56DE\u8FD9\u4E2A job \u7684\u65E5\u5FD7"
+      };
+    }
+    const lines = parseLogText(res.text);
+    parsed = { all: toLogLines(lines), byStep: assignSteps(lines, steps), truncatedHead: res.truncatedHead };
+    if (status === "completed") cacheSet(cacheKey, parsed);
+  }
+  return { ready: true, status, job, parsed };
+}
+async function getJobLogs(s, jobId, step, tail) {
+  const loaded = await loadJobLog(s, jobId);
+  if (!loaded.ready) return { ready: false, jobStatus: loaded.status, reason: loaded.reason, retryAfterMs: RETRY_MS };
+  const { parsed, status } = loaded;
+  const selected = step === void 0 ? parsed.all : parsed.byStep.get(step) ?? [];
+  const sliced = selected.length > tail ? selected.slice(selected.length - tail) : selected;
+  return {
+    ready: true,
+    jobStatus: status,
+    step: step ?? null,
+    lines: sliced,
+    totalLines: selected.length,
+    truncated: sliced.length < selected.length || parsed.truncatedHead && step === void 0,
+    steps: [...parsed.byStep.entries()].map(([number, l]) => ({ number, lineCount: l.length }))
+  };
+}
+
 // src/backend/actions.service.ts
+var import_path3 = __toESM(require("path"));
+var import_fs4 = require("fs");
 function mapWorkflow(w) {
   return { id: w.id, name: w.name, path: w.path, state: w.state, htmlUrl: w.html_url };
 }
@@ -8118,13 +8364,13 @@ async function dispatchWorkflow(s, workflowId, body, opts = {}) {
   const inputs = validateDispatchValues(spec.inputs, req.inputs);
   const ref = spec.ref;
   const baseline = Math.max(0, ...await latestDispatchRunIds(s, workflowId, ref));
-  const path4 = `${s.repoPath}/actions/workflows/${workflowId}/dispatches`;
+  const path5 = `${s.repoPath}/actions/workflows/${workflowId}/dispatches`;
   let res;
   try {
-    res = await s.client.write("POST", path4, { ref, inputs, return_run_details: true });
+    res = await s.client.write("POST", path5, { ref, inputs, return_run_details: true });
   } catch (e) {
     if (e instanceof AppError && (e.status === 400 || e.status === 422) && /return_run_details/i.test(e.message)) {
-      res = await s.client.write("POST", path4, { ref, inputs });
+      res = await s.client.write("POST", path5, { ref, inputs });
     } else {
       throw e;
     }
@@ -8170,127 +8416,138 @@ async function rerunJob(s, jobId) {
   }
   return { accepted: true };
 }
-
-// src/backend/logs.parse.ts
-var ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
-var TS_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z) ?/;
-var CMD_RE = /^##\[(group|endgroup|error|warning|notice|debug)\]/;
-function stripAnsi(s) {
-  return s.replace(ANSI_RE, "");
-}
-function parseLogText(raw) {
-  const text = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
-  const rows = text.split(/\r?\n/);
-  if (rows.length && rows[rows.length - 1] === "") rows.pop();
-  const out = [];
-  let depth = 0;
-  let n = 0;
-  for (const row of rows) {
-    n++;
-    let body = row;
-    let tsMs = null;
-    const m = TS_RE.exec(body);
-    if (m && m[1]) {
-      tsMs = Date.parse(m[1]);
-      body = body.slice(m[0].length);
+var DIAG_MAX_JOBS = 5;
+var DIAG_TAIL_LINES = 80;
+async function listAnnotations(s, jobId) {
+  try {
+    const raw = await s.client.get(`${s.repoPath}/check-runs/${jobId}/annotations?per_page=100`);
+    return { items: (Array.isArray(raw) ? raw : []).map(mapAnnotation) };
+  } catch (e) {
+    if (e instanceof AppError && e.status === 403) {
+      return { items: [], note: "token \u6CA1\u6709 Checks \u8BFB\u53D6\u6743\u9650\uFF0C\u65E0\u6CD5\u8BFB\u53D6\u62A5\u9519\u6CE8\u89E3\uFF08fine-grained token \u9700\u8981\u52FE\u9009 Checks: Read\uFF09" };
     }
-    body = stripAnsi(body);
-    if (body.startsWith("##[start-action")) {
-      depth++;
-      continue;
-    }
-    if (body.startsWith("##[end-action")) {
-      depth = Math.max(0, depth - 1);
-      continue;
-    }
-    let kind = "plain";
-    const cmd = CMD_RE.exec(body);
-    if (cmd && cmd[1]) {
-      kind = cmd[1];
-      body = body.slice(cmd[0].length);
-    } else if (body.startsWith("[command]")) {
-      kind = "command";
-      body = body.slice("[command]".length);
-    }
-    const marker = kind === "group" && body.startsWith("Run ") || kind === "plain" && (body === "Post job cleanup." || body.startsWith("Cleaning up orphan processes"));
-    out.push({ n, kind, text: body, tsMs, marker, depth });
-  }
-  return out;
-}
-function assignSteps(lines, steps) {
-  const started = steps.filter((s) => s.startedAt).map((s) => ({ number: s.number, startMs: Date.parse(s.startedAt) })).filter((s) => !Number.isNaN(s.startMs)).sort((a, b) => a.number - b.number);
-  const result = /* @__PURE__ */ new Map();
-  if (started.length === 0) return result;
-  for (const s of started) result.set(s.number, []);
-  let i = 0;
-  for (const line of lines) {
-    if (line.tsMs !== null) {
-      while (i + 1 < started.length && line.tsMs >= started[i + 1].startMs + 1e3) i++;
-      const next = started[i + 1];
-      if (next && line.marker && line.depth === 0 && line.tsMs >= next.startMs) i++;
-    }
-    const step = started[i];
-    result.get(step.number).push({ n: line.n, kind: line.kind, text: line.text });
-  }
-  return result;
-}
-function toLogLines(lines) {
-  return lines.map((l) => ({ n: l.n, kind: l.kind, text: l.text }));
-}
-
-// src/backend/logs.service.ts
-var MAX_LOG_BYTES = 32 * 1024 * 1024;
-var DEFAULT_TAIL = 1e3;
-var MAX_TAIL = 5e3;
-var RETRY_MS = 5e3;
-var completedCache = /* @__PURE__ */ new Map();
-var CACHE_MAX = 10;
-function cacheSet(key, value) {
-  completedCache.delete(key);
-  completedCache.set(key, value);
-  if (completedCache.size > CACHE_MAX) {
-    const oldest = completedCache.keys().next().value;
-    if (oldest !== void 0) completedCache.delete(oldest);
+    throw e;
   }
 }
-function clampTail(raw) {
-  if (!raw) return DEFAULT_TAIL;
-  return Math.min(Math.max(1, raw), MAX_TAIL);
+async function getJobAnnotations(s, jobId) {
+  const { items, note } = await listAnnotations(s, jobId);
+  if (note) throw new AppError("GITHUB_ERROR", note, 403);
+  return items;
 }
-async function getJobLogs(s, jobId, step, tail) {
-  const job = await s.client.get(`${s.repoPath}/actions/jobs/${jobId}`);
-  const status = job.status;
-  const steps = (job.steps ?? []).map((st) => ({ number: st.number, startedAt: st.started_at ?? null }));
-  if (status !== "completed" && !steps.some((st) => st.startedAt)) {
-    return { ready: false, jobStatus: status, reason: "job \u8FD8\u6CA1\u6709\u5F00\u59CB\u8FD0\u884C", retryAfterMs: RETRY_MS };
-  }
-  const cacheKey = `${s.repo.ref.host}/${s.repo.ref.owner}/${s.repo.ref.repo}#${jobId}#${job.run_attempt ?? 1}`;
-  let parsed = status === "completed" ? completedCache.get(cacheKey) : void 0;
-  if (!parsed) {
-    const res = await s.client.getLogText(`${s.repoPath}/actions/jobs/${jobId}/logs`, MAX_LOG_BYTES);
-    if (!res) {
-      return {
-        ready: false,
-        jobStatus: status,
-        reason: isActiveStatus(status) ? "\u65E5\u5FD7\u8FD8\u5728\u751F\u6210\u4E2D\uFF0C\u7A0D\u540E\u81EA\u52A8\u91CD\u8BD5" : "GitHub \u6682\u65F6\u6CA1\u6709\u8FD4\u56DE\u8FD9\u4E2A job \u7684\u65E5\u5FD7",
-        retryAfterMs: RETRY_MS
-      };
-    }
-    const lines = parseLogText(res.text);
-    parsed = { all: toLogLines(lines), byStep: assignSteps(lines, steps), truncatedHead: res.truncatedHead };
-    if (status === "completed") cacheSet(cacheKey, parsed);
-  }
-  const selected = step === void 0 ? parsed.all : parsed.byStep.get(step) ?? [];
-  const sliced = selected.length > tail ? selected.slice(selected.length - tail) : selected;
-  return {
-    ready: true,
-    jobStatus: status,
-    step: step ?? null,
-    lines: sliced,
-    totalLines: selected.length,
-    truncated: sliced.length < selected.length || parsed.truncatedHead && step === void 0,
-    steps: [...parsed.byStep.entries()].map(([number, l]) => ({ number, lineCount: l.length }))
+async function diagnoseJob(s, job) {
+  const [ann, loaded] = await Promise.all([listAnnotations(s, job.id), loadJobLog(s, job.id)]);
+  const diag = {
+    jobId: job.id,
+    jobName: job.name,
+    conclusion: job.conclusion,
+    htmlUrl: job.htmlUrl,
+    annotations: ann.items,
+    failedSteps: []
   };
+  const notes = ann.note ? [ann.note] : [];
+  if (loaded.ready) {
+    diag.annotations = locateAnnotations(ann.items, loaded.parsed.byStep);
+    diag.failedSteps = pickFailedSteps(job.steps, loaded.parsed.byStep, loaded.parsed.all, DIAG_TAIL_LINES);
+  } else {
+    notes.push(`\u65E5\u5FD7\u4E0D\u53EF\u7528\uFF1A${loaded.reason}`);
+  }
+  if (notes.length) diag.logNote = notes.join("\uFF1B");
+  return diag;
+}
+async function diagnoseRun(s, runId) {
+  const detail = await getRunDetail(s, runId);
+  const failed = detail.jobs.filter((j) => j.conclusion && FAILED_CONCLUSIONS.has(j.conclusion)).slice(0, DIAG_MAX_JOBS);
+  const jobs = await Promise.all(failed.map((j) => diagnoseJob(s, j)));
+  const repo = `${s.repo.ref.owner}/${s.repo.ref.repo}`;
+  return { jobs, markdown: buildDiagnosisMarkdown(detail.run, repo, jobs) };
+}
+async function listArtifacts(s, runId) {
+  const res = await s.client.get(`${s.repoPath}/actions/runs/${runId}/artifacts?per_page=100`);
+  const web = s.repo.host.webBase ?? "";
+  return (res.artifacts ?? []).map((a) => ({
+    id: a.id,
+    name: a.name,
+    sizeInBytes: a.size_in_bytes ?? 0,
+    expired: a.expired === true,
+    expiresAt: a.expires_at ?? null,
+    htmlUrl: `${web}/${s.repo.ref.owner}/${s.repo.ref.repo}/actions/runs/${runId}/artifacts/${a.id}`
+  }));
+}
+async function listPendingDeployments(s, runId) {
+  const res = await s.client.get(`${s.repoPath}/actions/runs/${runId}/pending_deployments`);
+  return (Array.isArray(res) ? res : []).map((d) => ({
+    environmentId: d.environment?.id,
+    environmentName: d.environment?.name ?? "",
+    environmentUrl: d.environment?.html_url ?? null,
+    waitTimer: d.wait_timer ?? 0,
+    waitTimerStartedAt: d.wait_timer_started_at ?? null,
+    currentUserCanApprove: d.current_user_can_approve === true,
+    reviewers: (d.reviewers ?? []).map((r) => r.reviewer?.login ?? r.reviewer?.name ?? r.reviewer?.slug ?? "").filter(Boolean)
+  }));
+}
+function validateReview(body) {
+  const b = body && typeof body === "object" ? body : {};
+  if (b.state !== "approved" && b.state !== "rejected") throw new AppError("BAD_REQUEST", "state \u5FC5\u987B\u662F approved \u6216 rejected");
+  const ids = b.environmentIds;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 50 || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
+    throw new AppError("BAD_REQUEST", "environmentIds \u5FC5\u987B\u662F\u975E\u7A7A\u7684\u6B63\u6574\u6570\u6570\u7EC4");
+  }
+  const comment = typeof b.comment === "string" ? b.comment.trim() : "";
+  if (comment.length > 1e3) throw new AppError("BAD_REQUEST", "\u5BA1\u6279\u610F\u89C1\u4E0D\u80FD\u8D85\u8FC7 1000 \u5B57");
+  return { state: b.state, environmentIds: ids, comment };
+}
+async function reviewDeployments(s, runId, body) {
+  const req = validateReview(body);
+  const pending = await listPendingDeployments(s, runId);
+  const allowed = new Set(pending.filter((p) => p.currentUserCanApprove).map((p) => p.environmentId));
+  const bad = req.environmentIds.filter((id) => !allowed.has(id));
+  if (bad.length) throw new AppError("BAD_REQUEST", "\u90E8\u5206\u73AF\u5883\u4E0D\u5728\u7B49\u5F85\u5BA1\u6279\uFF0C\u6216\u4F60\u6CA1\u6709\u5BA1\u6279\u6743\u9650\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5");
+  await s.client.write("POST", `${s.repoPath}/actions/runs/${runId}/pending_deployments`, {
+    environment_ids: req.environmentIds,
+    state: req.state,
+    // GitHub 要求 comment 字段存在
+    comment: req.comment || (req.state === "approved" ? "Approved from CloudCLI" : "Rejected from CloudCLI")
+  });
+  return { accepted: true };
+}
+async function getHeadStatus(s, sha) {
+  const res = await s.client.get(`${s.repoPath}/actions/runs?head_sha=${sha}&per_page=100`);
+  const runs = (res.workflow_runs ?? []).map(mapRun);
+  const latest = /* @__PURE__ */ new Map();
+  for (const r of runs) {
+    const key = `${r.workflowId}:${r.event}`;
+    const prev = latest.get(key);
+    if (!prev || r.id > prev.id) latest.set(key, r);
+  }
+  const status = { sha, total: 0, success: 0, failure: 0, active: 0, other: 0, none: latest.size === 0 };
+  for (const r of latest.values()) {
+    status.total++;
+    if (isActiveStatus(r.status)) status.active++;
+    else if (r.conclusion === "success" || r.conclusion === "skipped" || r.conclusion === "neutral") status.success++;
+    else if (r.conclusion && FAILED_CONCLUSIONS.has(r.conclusion)) status.failure++;
+    else status.other++;
+  }
+  return status;
+}
+var ARTIFACT_MAX_BYTES = 1024 * 1024 * 1024;
+function safeFileName(name) {
+  const cleaned = name.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^\.+/, "").slice(0, 100);
+  return cleaned || "artifact";
+}
+async function downloadArtifact(s, projectPath, artifactId) {
+  const a = await s.client.get(`${s.repoPath}/actions/artifacts/${artifactId}`);
+  if (a.expired) throw new AppError("BAD_REQUEST", "artifact \u5DF2\u8FC7\u671F\uFF0C\u65E0\u6CD5\u4E0B\u8F7D");
+  if ((a.size_in_bytes ?? 0) > ARTIFACT_MAX_BYTES) {
+    throw new AppError("BAD_REQUEST", `artifact \u5927\u4E8E ${ARTIFACT_MAX_BYTES / 1024 / 1024} MB\uFF0C\u8BF7\u5728 GitHub \u7F51\u9875\u4E0B\u8F7D`);
+  }
+  const runId = Number(a.workflow_run?.id);
+  const dirRel = import_path3.default.join(CONFIG_DIR, "artifacts", Number.isSafeInteger(runId) && runId > 0 ? String(runId) : "unknown");
+  const dir = import_path3.default.join(projectPath, dirRel);
+  await import_fs4.promises.mkdir(dir, { recursive: true });
+  await ensureGitignored(projectPath);
+  const file = `${safeFileName(String(a.name ?? ""))}.zip`;
+  const bytes = await s.client.downloadToFile(`${s.repoPath}/actions/artifacts/${artifactId}/zip`, import_path3.default.join(dir, file), ARTIFACT_MAX_BYTES);
+  return { relativePath: import_path3.default.join(dirRel, file), bytes };
 }
 
 // src/backend/server.ts
@@ -8300,14 +8557,14 @@ function installSkill() {
   try {
     const home = process.env.HOME || process.env.USERPROFILE;
     if (!home) return;
-    const source = import_path3.default.join(__dirname, "..", "skill", "SKILL.md");
-    if (!import_fs3.default.existsSync(source)) return;
-    const content = import_fs3.default.readFileSync(source, "utf8");
-    const target = import_path3.default.join(home, ".claude", "skills", SKILL_NAME, "SKILL.md");
-    const current = import_fs3.default.existsSync(target) ? import_fs3.default.readFileSync(target, "utf8") : null;
+    const source = import_path4.default.join(__dirname, "..", "skill", "SKILL.md");
+    if (!import_fs5.default.existsSync(source)) return;
+    const content = import_fs5.default.readFileSync(source, "utf8");
+    const target = import_path4.default.join(home, ".claude", "skills", SKILL_NAME, "SKILL.md");
+    const current = import_fs5.default.existsSync(target) ? import_fs5.default.readFileSync(target, "utf8") : null;
     if (current === content) return;
-    import_fs3.default.mkdirSync(import_path3.default.dirname(target), { recursive: true });
-    import_fs3.default.writeFileSync(target, content, "utf8");
+    import_fs5.default.mkdirSync(import_path4.default.dirname(target), { recursive: true });
+    import_fs5.default.writeFileSync(target, content, "utf8");
     console.error(`[${PLUGIN}] ${current === null ? "Installed" : "Updated"} /${SKILL_NAME} skill at ${target}`);
   } catch (e) {
     console.error(`[${PLUGIN}] Could not install skill:`, e.message);
@@ -8394,7 +8651,65 @@ var routes = [
       return getWorkflowInputs(await openSession(projectPath), id, query.get("ref"));
     }
   },
+  {
+    method: "GET",
+    pattern: /^\/jobs\/(\d+)\/annotations$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return getJobAnnotations(await openSession(projectPath), id);
+    }
+  },
+  {
+    method: "GET",
+    pattern: /^\/runs\/(\d+)\/diagnosis$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return diagnoseRun(await openSession(projectPath), id);
+    }
+  },
+  {
+    method: "GET",
+    pattern: /^\/runs\/(\d+)\/artifacts$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return listArtifacts(await openSession(projectPath), id);
+    }
+  },
+  {
+    method: "GET",
+    pattern: /^\/runs\/(\d+)\/pending-deployments$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return listPendingDeployments(await openSession(projectPath), id);
+    }
+  },
+  {
+    method: "GET",
+    pattern: /^\/head-status$/,
+    handler: async ({ projectPath, query }) => {
+      const sha = query.get("sha") ?? "";
+      if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new AppError("BAD_REQUEST", "sha \u683C\u5F0F\u4E0D\u6B63\u786E");
+      return getHeadStatus(await openSession(projectPath), sha);
+    }
+  },
   // ---- 写操作：前端必须先让用户确认 ----
+  {
+    method: "POST",
+    pattern: /^\/artifacts\/(\d+)\/download$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return downloadArtifact(await openSession(projectPath), projectPath, id);
+    }
+  },
+  {
+    method: "POST",
+    pattern: /^\/runs\/(\d+)\/pending-deployments$/,
+    handler: async ({ projectPath, params, body }) => {
+      const id = idParam(params[0]);
+      const payload = await body();
+      return reviewDeployments(await openSession(projectPath), id, payload);
+    }
+  },
   {
     method: "POST",
     pattern: /^\/workflows\/(\d+)\/dispatch$/,

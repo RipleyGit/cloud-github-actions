@@ -20,7 +20,8 @@ CloudCLI（siteboon/claudecodeui）插件：在项目工作区增加一个 GitHu
 ```text
 src/shared/    前后端共用：types.ts（API 类型）、remote.ts（remote URL 解析，纯函数）
 src/backend/   server.ts（路由表）、http.ts（路由层与错误约定）、config.service.ts、
-               git.service.ts、repo.service.ts（路径→仓库+token）、github.client.ts（ETag）、actions.service.ts
+               git.service.ts、repo.service.ts（路径→仓库+token）、github.client.ts（ETag）、actions.service.ts、
+               logs.parse.ts / logs.service.ts（日志切分）、workflow-inputs.ts、diagnose.ts（失败诊断纯函数）
 src/frontend/  index.tsx（mount）、App.tsx、rpc.ts（类型化 RPC）、usePolling.ts、各组件、styles.css
 tests/         node:test，`npm test` 用 esbuild 打包后运行
 skill/SKILL.md /gh-actions skill，后端启动时安装到 ~/.claude/skills/gh-actions/
@@ -47,6 +48,7 @@ npm run build && node scripts/dev-host.mjs <项目路径> [端口]   # 默认 ht
 
 ## 当前进度
 
-MVP 已完成：日志按 step 切分、dispatch、rerun/cancel、确认框。写操作只有模拟 GitHub 的单元测试，
-没有对真实仓库执行过。下一步见设计文档第 5 节（二期：annotations 失败诊断、artifacts、部署审批）。
+MVP 和二期已完成：日志按 step 切分、dispatch、rerun/cancel、确认框；失败诊断（annotations 按文本定位到日志行、
+"复制给 Claude"）、artifacts 下载、部署审批、当前提交 CI 徽标。dispatch、rerun/cancel、部署审批只有模拟 GitHub 的
+单元测试，没有对真实仓库执行过。现状见设计文档 7.2 节，三期见第 5 节。
 `npm test` 不访问网络，写操作的测试一律用模拟 fetch。

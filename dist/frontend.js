@@ -6990,7 +6990,13 @@ function createClient(api, projectPath) {
     // 写操作带上 {} 请求体，确保宿主转发时带 Content-Type 和 Content-Length
     dispatch: (workflowId, req) => call("POST", url(`/workflows/${workflowId}/dispatch`), req),
     runAction: (runId, action) => call("POST", url(`/runs/${runId}/${action}`), {}),
-    rerunJob: (jobId) => call("POST", url(`/jobs/${jobId}/rerun`), {})
+    rerunJob: (jobId) => call("POST", url(`/jobs/${jobId}/rerun`), {}),
+    diagnosis: (runId) => call("GET", url(`/runs/${runId}/diagnosis`)),
+    artifacts: (runId) => call("GET", url(`/runs/${runId}/artifacts`)),
+    downloadArtifact: (id2) => call("POST", url(`/artifacts/${id2}/download`), {}),
+    pendingDeployments: (runId) => call("GET", url(`/runs/${runId}/pending-deployments`)),
+    reviewDeployments: (runId, req) => call("POST", url(`/runs/${runId}/pending-deployments`), req),
+    headStatus: (sha) => call("GET", url("/head-status", { sha }))
   };
 }
 function usePolling(cb2, intervalMs, deps) {
@@ -7150,7 +7156,7 @@ const RunList = ({ data, error, selected, onSelect }) => {
 const DEFAULT_TAIL = 1e3;
 const MAX_TAIL = 5e3;
 const ACTIVE_POLL_MS = 5e3;
-const LogViewer = ({ client, jobId, step, jobStatus }) => {
+const LogViewer = ({ client, jobId, step, jobStatus, focus }) => {
   const [data, setData] = reactExports.useState(null);
   const [error, setError] = reactExports.useState(null);
   const [tail, setTail] = reactExports.useState(DEFAULT_TAIL);
@@ -7174,21 +7180,183 @@ const LogViewer = ({ client, jobId, step, jobStatus }) => {
   const interval = notReady ? data.retryAfterMs : active ? ACTIVE_POLL_MS : null;
   usePolling(load, interval, [load]);
   reactExports.useEffect(() => {
+    var _a;
+    if (!focus || !(data == null ? void 0 : data.ready) || tail >= MAX_TAIL) return;
+    const first = (_a = data.lines[0]) == null ? void 0 : _a.n;
+    if (first !== void 0 && focus.line < first && data.totalLines > data.lines.length) setTail(MAX_TAIL);
+  }, [focus, data, tail]);
+  const scrollToLine = (line) => {
+    const box = boxRef.current;
+    const el2 = box == null ? void 0 : box.querySelector(`[data-n="${line}"]`);
+    if (!box || !el2) return false;
+    box.scrollTop = el2.offsetTop - box.clientHeight / 2;
+    return true;
+  };
+  reactExports.useEffect(() => {
     const box = boxRef.current;
     if (!box || !(data == null ? void 0 : data.ready)) return;
-    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-    if (!scrolledOnce.current || active && nearBottom) {
-      box.scrollTop = box.scrollHeight;
+    if (focus && scrollToLine(focus.line)) {
       scrolledOnce.current = true;
+      return;
     }
-  }, [active, data]);
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    if (!scrolledOnce.current) {
+      scrolledOnce.current = true;
+      const lastError = [...data.lines].reverse().find((l2) => l2.kind === "error");
+      if (!active && lastError && scrollToLine(lastError.n)) return;
+      box.scrollTop = box.scrollHeight;
+    } else if (active && nearBottom) {
+      box.scrollTop = box.scrollHeight;
+    }
+  }, [active, data, focus == null ? void 0 : focus.nonce]);
   if (error) {
     return /* @__PURE__ */ React.createElement("div", { className: "cga-log cga-log--message" }, /* @__PURE__ */ React.createElement("span", { className: "cga-text-error" }, error), " ", /* @__PURE__ */ React.createElement("button", { className: "cga-link", onClick: () => void load() }, "重试"));
   }
   if (!data) return /* @__PURE__ */ React.createElement("div", { className: "cga-log cga-log--message cga-muted" }, "加载日志…");
   if (!data.ready) return /* @__PURE__ */ React.createElement("div", { className: "cga-log cga-log--message cga-muted" }, data.reason);
   if (data.lines.length === 0) return /* @__PURE__ */ React.createElement("div", { className: "cga-log cga-log--message cga-muted" }, "这个 step 没有输出");
-  return /* @__PURE__ */ React.createElement("div", { className: "cga-log", ref: boxRef }, data.truncated && /* @__PURE__ */ React.createElement("div", { className: "cga-log__truncated" }, "只显示最后 ", data.lines.length, " 行（共 ", data.totalLines, " 行）", tail < MAX_TAIL && data.totalLines > data.lines.length && /* @__PURE__ */ React.createElement(React.Fragment, null, " · ", /* @__PURE__ */ React.createElement("button", { className: "cga-link", onClick: () => setTail(MAX_TAIL) }, "显示最后 ", MAX_TAIL, " 行"))), /* @__PURE__ */ React.createElement("pre", { className: "cga-log__body" }, data.lines.map((l2) => /* @__PURE__ */ React.createElement("div", { key: l2.n, className: `cga-log__line cga-log__line--${l2.kind}` }, /* @__PURE__ */ React.createElement("span", { className: "cga-log__n" }, l2.n), /* @__PURE__ */ React.createElement("span", { className: "cga-log__text" }, l2.text)))));
+  return /* @__PURE__ */ React.createElement("div", { className: "cga-log", ref: boxRef }, data.truncated && /* @__PURE__ */ React.createElement("div", { className: "cga-log__truncated" }, "只显示最后 ", data.lines.length, " 行（共 ", data.totalLines, " 行）", tail < MAX_TAIL && data.totalLines > data.lines.length && /* @__PURE__ */ React.createElement(React.Fragment, null, " · ", /* @__PURE__ */ React.createElement("button", { className: "cga-link", onClick: () => setTail(MAX_TAIL) }, "显示最后 ", MAX_TAIL, " 行"))), /* @__PURE__ */ React.createElement("pre", { className: "cga-log__body" }, data.lines.map((l2) => /* @__PURE__ */ React.createElement(
+    "div",
+    {
+      key: l2.n,
+      "data-n": l2.n,
+      className: `cga-log__line cga-log__line--${l2.kind}${(focus == null ? void 0 : focus.line) === l2.n ? " is-focused" : ""}`
+    },
+    /* @__PURE__ */ React.createElement("span", { className: "cga-log__n" }, l2.n),
+    /* @__PURE__ */ React.createElement("span", { className: "cga-log__text" }, l2.text)
+  ))));
+};
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+  }
+  const ta2 = document.createElement("textarea");
+  ta2.value = text;
+  ta2.style.position = "fixed";
+  ta2.style.opacity = "0";
+  document.body.appendChild(ta2);
+  ta2.select();
+  const ok2 = document.execCommand("copy");
+  ta2.remove();
+  if (!ok2) throw new Error("浏览器不允许写入剪贴板");
+}
+const LEVEL_LABEL = { failure: "错误", warning: "警告", notice: "提示" };
+const DiagnosisPanel = ({ client, runId, attempt, onFocus, notify }) => {
+  const [data, setData] = reactExports.useState(null);
+  const [error, setError] = reactExports.useState(null);
+  const [showMd, setShowMd] = reactExports.useState(false);
+  reactExports.useEffect(() => {
+    let alive = true;
+    setData(null);
+    setError(null);
+    client.diagnosis(runId).then((d) => {
+      if (alive) setData(d);
+    }).catch((e) => {
+      if (alive) setError(errorMessage(e));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [client, runId, attempt]);
+  const copy = async () => {
+    if (!data) return;
+    try {
+      await copyText(data.markdown);
+      notify("失败上下文已复制，可以直接粘贴到 Claude 对话里");
+    } catch (e) {
+      setShowMd(true);
+      notify(`复制失败：${errorMessage(e)}，请手动复制下方文本`);
+    }
+  };
+  return /* @__PURE__ */ React.createElement("section", { className: "cga-panel cga-panel--failure" }, /* @__PURE__ */ React.createElement("header", { className: "cga-panel__head" }, /* @__PURE__ */ React.createElement("span", { className: "cga-panel__title" }, "失败诊断"), data && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--small cga-btn--primary", onClick: copy }, "复制给 Claude"), /* @__PURE__ */ React.createElement("button", { className: "cga-link", onClick: () => setShowMd((v2) => !v2) }, showMd ? "收起文本" : "查看文本"))), error && /* @__PURE__ */ React.createElement("div", { className: "cga-text-error" }, error), !data && !error && /* @__PURE__ */ React.createElement("div", { className: "cga-muted" }, "正在汇总失败的 job…"), data && data.jobs.length === 0 && /* @__PURE__ */ React.createElement("div", { className: "cga-muted" }, "没有找到失败的 job（可能是被取消或启动失败）。"), data == null ? void 0 : data.jobs.map((j) => /* @__PURE__ */ React.createElement("div", { key: j.jobId, className: "cga-diag-job" }, /* @__PURE__ */ React.createElement("div", { className: "cga-diag-job__name" }, j.jobName), j.annotations.length === 0 && j.failedSteps.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "cga-muted" }, "没有报错注解，失败的 step：", j.failedSteps.map((s) => s.name).join("、")), /* @__PURE__ */ React.createElement("ul", { className: "cga-annotations" }, j.annotations.map((a, i) => {
+    const canFocus = a.step !== void 0 && a.line !== void 0;
+    return /* @__PURE__ */ React.createElement("li", { key: i, className: `cga-annotation cga-annotation--${a.level}` }, /* @__PURE__ */ React.createElement("span", { className: "cga-annotation__level" }, LEVEL_LABEL[a.level]), /* @__PURE__ */ React.createElement("span", { className: "cga-annotation__msg" }, a.file && /* @__PURE__ */ React.createElement("code", null, a.file, a.fileLine ? `:${a.fileLine}` : ""), " ", a.title && /* @__PURE__ */ React.createElement("b", null, a.title, "："), a.message.split("\n")[0]), canFocus && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        className: "cga-link",
+        onClick: () => onFocus({ jobId: j.jobId, step: a.step, line: a.line })
+      },
+      "定位日志"
+    ));
+  })), j.logNote && /* @__PURE__ */ React.createElement("div", { className: "cga-muted" }, j.logNote))), showMd && data && /* @__PURE__ */ React.createElement("textarea", { className: "cga-diag-md", readOnly: true, value: data.markdown, onFocus: (e) => e.currentTarget.select() }));
+};
+function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+const ArtifactsPanel = ({ client, runId, notify }) => {
+  const [items, setItems] = reactExports.useState(null);
+  const [error, setError] = reactExports.useState(null);
+  const [busy, setBusy] = reactExports.useState(null);
+  const [saved, setSaved] = reactExports.useState({});
+  reactExports.useEffect(() => {
+    let alive = true;
+    setItems(null);
+    setError(null);
+    client.artifacts(runId).then((a) => {
+      if (alive) setItems(a);
+    }).catch((e) => {
+      if (alive) setError(errorMessage(e));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [client, runId]);
+  if (error) return /* @__PURE__ */ React.createElement("section", { className: "cga-panel" }, /* @__PURE__ */ React.createElement("div", { className: "cga-text-error" }, error));
+  if (!items || items.length === 0) return null;
+  const download = async (a) => {
+    setBusy(a.id);
+    try {
+      const res = await client.downloadArtifact(a.id);
+      setSaved((prev) => ({ ...prev, [a.id]: res.relativePath }));
+      notify(`已保存到 ${res.relativePath}`);
+    } catch (e) {
+      notify(`下载失败：${errorMessage(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return /* @__PURE__ */ React.createElement("section", { className: "cga-panel" }, /* @__PURE__ */ React.createElement("header", { className: "cga-panel__head" }, /* @__PURE__ */ React.createElement("span", { className: "cga-panel__title" }, "Artifacts（", items.length, "）")), /* @__PURE__ */ React.createElement("ul", { className: "cga-artifacts" }, items.map((a) => /* @__PURE__ */ React.createElement("li", { key: a.id, className: "cga-artifact" }, /* @__PURE__ */ React.createElement("span", { className: "cga-artifact__name" }, a.name), /* @__PURE__ */ React.createElement("span", { className: "cga-muted" }, formatSize(a.sizeInBytes)), a.expired ? /* @__PURE__ */ React.createElement("span", { className: "cga-tag" }, "已过期") : /* @__PURE__ */ React.createElement(React.Fragment, null, saved[a.id] ? /* @__PURE__ */ React.createElement("code", { className: "cga-artifact__saved", title: "相对项目根目录" }, saved[a.id]) : /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--small", onClick: () => download(a), disabled: busy !== null }, busy === a.id ? "下载中…" : "下载到项目"), /* @__PURE__ */ React.createElement("a", { className: "cga-btn cga-btn--small", href: a.htmlUrl, target: "_blank", rel: "noreferrer", title: "在 GitHub 下载" }, "↗"))))));
+};
+const DeploymentsPanel = ({ client, runId, confirm, notify, onReviewed }) => {
+  const [items, setItems] = reactExports.useState(null);
+  const [error, setError] = reactExports.useState(null);
+  const [comment, setComment] = reactExports.useState("");
+  const load = reactExports.useCallback(async () => {
+    try {
+      setItems(await client.pendingDeployments(runId));
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, [client, runId]);
+  reactExports.useEffect(() => {
+    void load();
+  }, [load]);
+  if (error) return /* @__PURE__ */ React.createElement("section", { className: "cga-panel" }, /* @__PURE__ */ React.createElement("div", { className: "cga-text-error" }, error));
+  if (!items || items.length === 0) return null;
+  const approvable = items.filter((i) => i.currentUserCanApprove);
+  const review = (state) => {
+    const names = approvable.map((i) => i.environmentName).join("、");
+    confirm({
+      title: state === "approved" ? "批准部署" : "拒绝部署",
+      message: state === "approved" ? /* @__PURE__ */ React.createElement(React.Fragment, null, "确定批准部署到 ", /* @__PURE__ */ React.createElement("b", null, names), "？批准后 workflow 会立即继续，向这些环境部署。") : /* @__PURE__ */ React.createElement(React.Fragment, null, "确定拒绝部署到 ", /* @__PURE__ */ React.createElement("b", null, names), "？对应的 job 会失败。"),
+      confirmLabel: state === "approved" ? "批准部署" : "拒绝",
+      danger: true,
+      action: async () => {
+        await client.reviewDeployments(runId, { environmentIds: approvable.map((i) => i.environmentId), state, comment });
+        notify(state === "approved" ? "已批准部署" : "已拒绝部署");
+        setComment("");
+        onReviewed();
+        await load();
+      }
+    });
+  };
+  return /* @__PURE__ */ React.createElement("section", { className: "cga-panel cga-panel--waiting" }, /* @__PURE__ */ React.createElement("header", { className: "cga-panel__head" }, /* @__PURE__ */ React.createElement("span", { className: "cga-panel__title" }, "等待审批的部署")), /* @__PURE__ */ React.createElement("ul", { className: "cga-artifacts" }, items.map((d) => /* @__PURE__ */ React.createElement("li", { key: d.environmentId, className: "cga-artifact" }, /* @__PURE__ */ React.createElement("span", { className: "cga-artifact__name" }, d.environmentUrl ? /* @__PURE__ */ React.createElement("a", { href: d.environmentUrl, target: "_blank", rel: "noreferrer" }, d.environmentName) : d.environmentName), d.reviewers.length > 0 && /* @__PURE__ */ React.createElement("span", { className: "cga-muted" }, "审批人：", d.reviewers.join("、")), !d.currentUserCanApprove && /* @__PURE__ */ React.createElement("span", { className: "cga-tag" }, "你没有审批权限")))), approvable.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "cga-row cga-row--inline cga-deploy-actions" }, /* @__PURE__ */ React.createElement("input", { value: comment, onChange: (e) => setComment(e.target.value), placeholder: "审批意见（可选）", maxLength: 1e3 }), /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--danger-outline", onClick: () => review("rejected") }, "拒绝"), /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--primary", onClick: () => review("approved") }, "批准")));
 };
 const FAILED = /* @__PURE__ */ new Set(["failure", "timed_out", "startup_failure"]);
 function defaultStep(job) {
@@ -7197,23 +7365,32 @@ function defaultStep(job) {
   const running = job.steps.find((s) => s.status === "in_progress");
   return running ? running.number : null;
 }
-const StepItem = ({ client, job, step, open, onToggle }) => {
+const StepItem = ({ client, job, step, open, onToggle, focus }) => {
   const hasLog = step.status !== "queued" && step.status !== "pending" && step.conclusion !== "skipped";
-  return /* @__PURE__ */ React.createElement("li", { className: "cga-step-wrap" }, /* @__PURE__ */ React.createElement("button", { className: "cga-step", onClick: onToggle, disabled: !hasLog, "aria-expanded": open }, /* @__PURE__ */ React.createElement("span", { className: "cga-job__caret" }, hasLog ? open ? "▾" : "▸" : ""), /* @__PURE__ */ React.createElement(StatusIcon, { status: step.status, conclusion: step.conclusion }), /* @__PURE__ */ React.createElement("span", { className: "cga-step__name" }, step.name), /* @__PURE__ */ React.createElement("span", { className: "cga-step__time" }, duration(step.startedAt, step.completedAt))), open && /* @__PURE__ */ React.createElement(LogViewer, { client, jobId: job.id, step: step.number, jobStatus: job.status }));
+  return /* @__PURE__ */ React.createElement("li", { className: "cga-step-wrap" }, /* @__PURE__ */ React.createElement("button", { className: "cga-step", onClick: onToggle, disabled: !hasLog, "aria-expanded": open }, /* @__PURE__ */ React.createElement("span", { className: "cga-job__caret" }, hasLog ? open ? "▾" : "▸" : ""), /* @__PURE__ */ React.createElement(StatusIcon, { status: step.status, conclusion: step.conclusion }), /* @__PURE__ */ React.createElement("span", { className: "cga-step__name" }, step.name), /* @__PURE__ */ React.createElement("span", { className: "cga-step__time" }, duration(step.startedAt, step.completedAt))), open && /* @__PURE__ */ React.createElement(LogViewer, { client, jobId: job.id, step: step.number, jobStatus: job.status, focus }));
 };
-const JobItem = ({ client, job, onRerun }) => {
+const JobItem = ({ client, job, onRerun, focus }) => {
   const [open, setOpen] = reactExports.useState(() => job.conclusion === "failure" || job.status === "in_progress");
   const [openSteps, setOpenSteps] = reactExports.useState(() => {
     const s = defaultStep(job);
     return new Set(s === null ? [] : [s]);
   });
+  const myFocus = focus && focus.jobId === job.id ? focus : null;
+  const rootRef = reactExports.useRef(null);
+  reactExports.useEffect(() => {
+    var _a;
+    if (!myFocus) return;
+    setOpen(true);
+    setOpenSteps((prev) => prev.has(myFocus.step) ? prev : /* @__PURE__ */ new Set([...prev, myFocus.step]));
+    (_a = rootRef.current) == null ? void 0 : _a.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [myFocus == null ? void 0 : myFocus.nonce]);
   const toggleStep = (n2) => setOpenSteps((prev) => {
     const next = new Set(prev);
     if (next.has(n2)) next.delete(n2);
     else next.add(n2);
     return next;
   });
-  return /* @__PURE__ */ React.createElement("li", { className: "cga-job" }, /* @__PURE__ */ React.createElement("div", { className: "cga-job__head" }, /* @__PURE__ */ React.createElement("button", { className: "cga-job__toggle", onClick: () => setOpen((o) => !o), "aria-expanded": open }, /* @__PURE__ */ React.createElement("span", { className: "cga-job__caret" }, open ? "▾" : "▸"), /* @__PURE__ */ React.createElement(StatusIcon, { status: job.status, conclusion: job.conclusion }), /* @__PURE__ */ React.createElement("span", { className: "cga-job__name" }, job.name), /* @__PURE__ */ React.createElement("span", { className: "cga-job__time" }, duration(job.startedAt, job.completedAt))), job.status === "completed" && /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--small", onClick: () => onRerun(job), title: "只重跑这个 job" }, "重跑"), /* @__PURE__ */ React.createElement("a", { className: "cga-btn cga-btn--small", href: job.htmlUrl, target: "_blank", rel: "noreferrer", title: "在 GitHub 打开" }, "↗")), open && /* @__PURE__ */ React.createElement("ol", { className: "cga-steps" }, job.steps.map((s) => /* @__PURE__ */ React.createElement(
+  return /* @__PURE__ */ React.createElement("li", { className: "cga-job", ref: rootRef }, /* @__PURE__ */ React.createElement("div", { className: "cga-job__head" }, /* @__PURE__ */ React.createElement("button", { className: "cga-job__toggle", onClick: () => setOpen((o) => !o), "aria-expanded": open }, /* @__PURE__ */ React.createElement("span", { className: "cga-job__caret" }, open ? "▾" : "▸"), /* @__PURE__ */ React.createElement(StatusIcon, { status: job.status, conclusion: job.conclusion }), /* @__PURE__ */ React.createElement("span", { className: "cga-job__name" }, job.name), /* @__PURE__ */ React.createElement("span", { className: "cga-job__time" }, duration(job.startedAt, job.completedAt))), job.status === "completed" && /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--small", onClick: () => onRerun(job), title: "只重跑这个 job" }, "重跑"), /* @__PURE__ */ React.createElement("a", { className: "cga-btn cga-btn--small", href: job.htmlUrl, target: "_blank", rel: "noreferrer", title: "在 GitHub 打开" }, "↗")), open && /* @__PURE__ */ React.createElement("ol", { className: "cga-steps" }, job.steps.map((s) => /* @__PURE__ */ React.createElement(
     StepItem,
     {
       key: s.number,
@@ -7221,17 +7398,20 @@ const JobItem = ({ client, job, onRerun }) => {
       job,
       step: s,
       open: openSteps.has(s.number),
-      onToggle: () => toggleStep(s.number)
+      onToggle: () => toggleStep(s.number),
+      focus: myFocus && myFocus.step === s.number ? { line: myFocus.line, nonce: myFocus.nonce } : void 0
     }
   )), job.steps.length === 0 && /* @__PURE__ */ React.createElement("li", { className: "cga-step cga-muted" }, "暂无 step 信息")));
 };
 const RunDetail = ({ client, runId, onClose, confirm, notify }) => {
   const [data, setData] = reactExports.useState(null);
   const [error, setError] = reactExports.useState(null);
+  const [focus, setFocus] = reactExports.useState(null);
   const seq = reactExports.useRef(0);
   reactExports.useEffect(() => {
     setData(null);
     setError(null);
+    setFocus(null);
   }, [runId]);
   const load = reactExports.useCallback(async () => {
     const mine = ++seq.current;
@@ -7283,7 +7463,16 @@ const RunDetail = ({ client, runId, onClose, confirm, notify }) => {
     `已提交重跑：${job.name}`
   );
   const hasFailedJob = data == null ? void 0 : data.jobs.some((j) => j.conclusion && (FAILED.has(j.conclusion) || j.conclusion === "cancelled"));
-  return /* @__PURE__ */ React.createElement("aside", { className: "cga-detail", "aria-label": "Run 详情" }, /* @__PURE__ */ React.createElement("header", { className: "cga-detail__head" }, run ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(StatusIcon, { status: run.status, conclusion: run.conclusion }), /* @__PURE__ */ React.createElement("div", { className: "cga-detail__title" }, /* @__PURE__ */ React.createElement("div", null, run.displayTitle), /* @__PURE__ */ React.createElement("div", { className: "cga-muted" }, label, " · ", statusLabel(run.status, run.conclusion), " · ", run.event, run.branch && /* @__PURE__ */ React.createElement(React.Fragment, null, " · ", /* @__PURE__ */ React.createElement("code", null, run.branch)), " · ", /* @__PURE__ */ React.createElement("code", null, shortSha(run.headSha)), " · ", relativeTime(run.createdAt), run.runAttempt > 1 && ` · 第 ${run.runAttempt} 次尝试`)), /* @__PURE__ */ React.createElement("a", { className: "cga-btn", href: run.htmlUrl, target: "_blank", rel: "noreferrer" }, "GitHub ↗")) : /* @__PURE__ */ React.createElement("div", { className: "cga-detail__title" }, label), /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--ghost", onClick: onClose, "aria-label": "关闭" }, "✕")), run && /* @__PURE__ */ React.createElement("div", { className: "cga-detail__actions" }, isActiveStatus(run.status) ? /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--danger-outline", onClick: onCancel }, "取消运行") : /* @__PURE__ */ React.createElement(React.Fragment, null, hasFailedJob && /* @__PURE__ */ React.createElement("button", { className: "cga-btn", onClick: () => onRerun(true) }, "重跑失败的 job"), /* @__PURE__ */ React.createElement("button", { className: "cga-btn", onClick: () => onRerun(false) }, "全部重跑"))), error && /* @__PURE__ */ React.createElement("div", { className: "cga-notice cga-notice--error" }, error), !data && !error && /* @__PURE__ */ React.createElement("div", { className: "cga-empty" }, "加载中…"), data && /* @__PURE__ */ React.createElement("ul", { className: "cga-jobs" }, data.jobs.map((j) => /* @__PURE__ */ React.createElement(JobItem, { key: j.id, client, job: j, onRerun: onRerunJob })), data.jobs.length === 0 && /* @__PURE__ */ React.createElement("li", { className: "cga-empty" }, "暂无 job")));
+  return /* @__PURE__ */ React.createElement("aside", { className: "cga-detail", "aria-label": "Run 详情" }, /* @__PURE__ */ React.createElement("header", { className: "cga-detail__head" }, run ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(StatusIcon, { status: run.status, conclusion: run.conclusion }), /* @__PURE__ */ React.createElement("div", { className: "cga-detail__title" }, /* @__PURE__ */ React.createElement("div", null, run.displayTitle), /* @__PURE__ */ React.createElement("div", { className: "cga-muted" }, label, " · ", statusLabel(run.status, run.conclusion), " · ", run.event, run.branch && /* @__PURE__ */ React.createElement(React.Fragment, null, " · ", /* @__PURE__ */ React.createElement("code", null, run.branch)), " · ", /* @__PURE__ */ React.createElement("code", null, shortSha(run.headSha)), " · ", relativeTime(run.createdAt), run.runAttempt > 1 && ` · 第 ${run.runAttempt} 次尝试`)), /* @__PURE__ */ React.createElement("a", { className: "cga-btn", href: run.htmlUrl, target: "_blank", rel: "noreferrer" }, "GitHub ↗")) : /* @__PURE__ */ React.createElement("div", { className: "cga-detail__title" }, label), /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--ghost", onClick: onClose, "aria-label": "关闭" }, "✕")), run && /* @__PURE__ */ React.createElement("div", { className: "cga-detail__actions" }, isActiveStatus(run.status) ? /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--danger-outline", onClick: onCancel }, "取消运行") : /* @__PURE__ */ React.createElement(React.Fragment, null, hasFailedJob && /* @__PURE__ */ React.createElement("button", { className: "cga-btn", onClick: () => onRerun(true) }, "重跑失败的 job"), /* @__PURE__ */ React.createElement("button", { className: "cga-btn", onClick: () => onRerun(false) }, "全部重跑"))), error && /* @__PURE__ */ React.createElement("div", { className: "cga-notice cga-notice--error" }, error), !data && !error && /* @__PURE__ */ React.createElement("div", { className: "cga-empty" }, "加载中…"), (run == null ? void 0 : run.status) === "waiting" && /* @__PURE__ */ React.createElement(DeploymentsPanel, { client, runId, confirm, notify, onReviewed: () => void load() }), run && run.status === "completed" && run.conclusion && FAILED.has(run.conclusion) && /* @__PURE__ */ React.createElement(
+    DiagnosisPanel,
+    {
+      client,
+      runId,
+      attempt: run.runAttempt,
+      notify,
+      onFocus: (f) => setFocus((prev) => ({ ...f, nonce: ((prev == null ? void 0 : prev.nonce) ?? 0) + 1 }))
+    }
+  ), data && /* @__PURE__ */ React.createElement("ul", { className: "cga-jobs" }, data.jobs.map((j) => /* @__PURE__ */ React.createElement(JobItem, { key: j.id, client, job: j, onRerun: onRerunJob, focus })), data.jobs.length === 0 && /* @__PURE__ */ React.createElement("li", { className: "cga-empty" }, "暂无 job")), (run == null ? void 0 : run.status) === "completed" && /* @__PURE__ */ React.createElement(ArtifactsPanel, { client, runId, notify }));
 };
 const TOKEN_SOURCE_LABEL = {
   config: "本插件配置",
@@ -7451,6 +7640,39 @@ const DispatchModal = ({ client, workflow, defaultRef, onClose, onDispatched }) 
     }
   ))), error && /* @__PURE__ */ React.createElement("div", { className: "cga-notice cga-notice--error" }, error), /* @__PURE__ */ React.createElement("footer", { className: "cga-modal__foot" }, (spec == null ? void 0 : spec.dispatchable) && !refChanged && /* @__PURE__ */ React.createElement("span", { className: "cga-muted cga-modal__hint" }, "将在 ", /* @__PURE__ */ React.createElement("code", null, spec.ref), " 上运行，会消耗 Actions 分钟数"), /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--ghost", onClick: onClose, disabled: submitting }, "取消"), /* @__PURE__ */ React.createElement("button", { className: "cga-btn cga-btn--primary", onClick: submit, disabled: !canSubmit }, submitting ? "触发中…" : "确认触发"))));
 };
+const ACTIVE_MS = 1e4;
+const IDLE_MS = 6e4;
+const HeadBadge = ({ client, sha, refreshKey }) => {
+  const [data, setData] = reactExports.useState(null);
+  reactExports.useEffect(() => setData(null), [sha]);
+  const load = reactExports.useCallback(async () => {
+    try {
+      const next = await client.headStatus(sha);
+      setData(next.sha === sha ? next : null);
+    } catch {
+      setData(null);
+    }
+  }, [client, sha]);
+  usePolling(load, data && data.active > 0 ? ACTIVE_MS : IDLE_MS, [load, refreshKey]);
+  if (!data) return null;
+  let kind;
+  let text;
+  if (data.none) {
+    kind = "none";
+    text = "无 run";
+  } else if (data.failure > 0) {
+    kind = "failure";
+    text = `${data.failure} 失败`;
+  } else if (data.active > 0) {
+    kind = "active";
+    text = `${data.active} 运行中`;
+  } else {
+    kind = "success";
+    text = `${data.success}/${data.total} 通过`;
+  }
+  const title = data.none ? "GitHub 上还没有这个提交的 run（可能还没 push）" : `当前提交的 workflow：成功 ${data.success}，失败 ${data.failure}，运行中 ${data.active}，其他 ${data.other}`;
+  return /* @__PURE__ */ React.createElement("span", { className: `cga-head-badge cga-head-badge--${kind}`, title }, /* @__PURE__ */ React.createElement("code", null, shortSha(sha)), " ", text);
+};
 const RUNS_ACTIVE_MS = 5e3;
 const RUNS_IDLE_MS = 3e4;
 const CONTEXT_MS = 3e4;
@@ -7607,9 +7829,9 @@ const App = () => {
       disabled: !(pctx == null ? void 0 : pctx.branch),
       onChange: (e) => setOnlyCurrentBranch(e.target.checked)
     }
-  ), "只看当前分支", (pctx == null ? void 0 : pctx.branch) && /* @__PURE__ */ React.createElement("code", null, pctx.branch)), /* @__PURE__ */ React.createElement("div", { className: "cga-header__actions" }, ready && /* @__PURE__ */ React.createElement("button", { className: "cga-btn", onClick: () => setRefreshKey((k) => k + 1) }, "刷新"), projectPath && /* @__PURE__ */ React.createElement("button", { className: "cga-btn", onClick: () => setShowSettings(true), "aria-label": "设置" }, "⚙"))), toast && /* @__PURE__ */ React.createElement("div", { className: "cga-toast", role: "status" }, toast), body, settings, dispatch, confirmReq && /* @__PURE__ */ React.createElement(ConfirmDialog, { request: confirmReq, onClose: () => setConfirmReq(null) }));
+  ), "只看当前分支", (pctx == null ? void 0 : pctx.branch) && /* @__PURE__ */ React.createElement("code", null, pctx.branch)), ready && (pctx == null ? void 0 : pctx.headSha) && /* @__PURE__ */ React.createElement(HeadBadge, { client, sha: pctx.headSha, refreshKey }), /* @__PURE__ */ React.createElement("div", { className: "cga-header__actions" }, ready && /* @__PURE__ */ React.createElement("button", { className: "cga-btn", onClick: () => setRefreshKey((k) => k + 1) }, "刷新"), projectPath && /* @__PURE__ */ React.createElement("button", { className: "cga-btn", onClick: () => setShowSettings(true), "aria-label": "设置" }, "⚙"))), toast && /* @__PURE__ */ React.createElement("div", { className: "cga-toast", role: "status" }, toast), body, settings, dispatch, confirmReq && /* @__PURE__ */ React.createElement(ConfirmDialog, { request: confirmReq, onClose: () => setConfirmReq(null) }));
 };
-const stylesRaw = "/* 所有 class 以 cga- 开头，避免与宿主样式冲突 */\n\n.cga-root {\n  --cga-bg: #0d1117;\n  --cga-surface: #161b22;\n  --cga-border: #30363d;\n  --cga-text: #e6edf3;\n  --cga-muted: #8b949e;\n  --cga-accent: #2f81f7;\n  --cga-success: #3fb950;\n  --cga-failure: #f85149;\n  --cga-running: #d29922;\n  --cga-hover: rgba(177, 186, 196, 0.12);\n\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  background: var(--cga-bg);\n  color: var(--cga-text);\n  font: 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;\n}\n\n.cga-root.cga-light {\n  --cga-bg: #ffffff;\n  --cga-surface: #f6f8fa;\n  --cga-border: #d0d7de;\n  --cga-text: #1f2328;\n  --cga-muted: #59636e;\n  --cga-accent: #0969da;\n  --cga-success: #1a7f37;\n  --cga-failure: #cf222e;\n  --cga-running: #9a6700;\n  --cga-hover: rgba(208, 215, 222, 0.32);\n}\n\n.cga-root *, .cga-root *::before, .cga-root *::after { box-sizing: border-box; }\n.cga-root a { color: var(--cga-accent); text-decoration: none; }\n.cga-root a:hover { text-decoration: underline; }\n.cga-root code {\n  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;\n  font-size: 12px;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--cga-hover);\n}\n\n.cga-muted { color: var(--cga-muted); }\n\n/* ---- header ---- */\n.cga-header {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--cga-border);\n  flex-wrap: wrap;\n}\n.cga-header__repo { display: flex; align-items: center; gap: 8px; font-weight: 600; }\n.cga-header__actions { margin-left: auto; display: flex; gap: 6px; }\n\n.cga-tag {\n  font-size: 11px;\n  font-weight: 400;\n  padding: 0 6px;\n  border: 1px solid var(--cga-border);\n  border-radius: 10px;\n  color: var(--cga-muted);\n}\n\n.cga-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }\n\n/* ---- buttons ---- */\n.cga-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 3px 10px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n  color: var(--cga-text);\n  font: inherit;\n  cursor: pointer;\n}\n.cga-root a.cga-btn { color: var(--cga-text); text-decoration: none; }\n.cga-btn:hover { background: var(--cga-hover); }\n.cga-btn:disabled { opacity: 0.5; cursor: default; }\n.cga-btn--primary { background: var(--cga-accent); border-color: var(--cga-accent); color: #fff; }\n.cga-btn--primary:hover { background: var(--cga-accent); filter: brightness(1.1); }\n.cga-btn--ghost { background: transparent; border-color: transparent; }\n\n/* ---- layout ---- */\n.cga-layout { position: relative; display: flex; flex: 1; min-height: 0; }\n\n.cga-workflows {\n  width: 220px;\n  flex-shrink: 0;\n  overflow-y: auto;\n  padding: 8px;\n  border-right: 1px solid var(--cga-border);\n}\n.cga-workflows__item {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  padding: 5px 8px;\n  border: 0;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--cga-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.cga-workflows__item:hover { background: var(--cga-hover); }\n.cga-workflows__item.is-active { background: var(--cga-hover); font-weight: 600; }\n.cga-workflows__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n\n.cga-main { flex: 1; min-width: 0; overflow-y: auto; }\n\n/* ---- run list ---- */\n.cga-runs { list-style: none; margin: 0; padding: 0; }\n.cga-run {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  width: 100%;\n  padding: 8px 12px;\n  border: 0;\n  border-bottom: 1px solid var(--cga-border);\n  background: transparent;\n  color: var(--cga-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.cga-run:hover, .cga-run.is-active { background: var(--cga-hover); }\n.cga-run__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }\n.cga-run__title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.cga-run__meta { color: var(--cga-muted); font-size: 12px; }\n.cga-run__time {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  color: var(--cga-muted);\n  font-size: 12px;\n  white-space: nowrap;\n}\n\n/* ---- status icon ---- */\n.cga-status {\n  display: inline-flex;\n  justify-content: center;\n  width: 16px;\n  flex-shrink: 0;\n  font-weight: 700;\n}\n.cga-status--success { color: var(--cga-success); }\n.cga-status--failure { color: var(--cga-failure); }\n.cga-status--running { color: var(--cga-running); animation: cga-pulse 1.2s ease-in-out infinite; }\n.cga-status--queued { color: var(--cga-running); }\n.cga-status--cancelled, .cga-status--skipped, .cga-status--neutral { color: var(--cga-muted); }\n@keyframes cga-pulse { 50% { opacity: 0.35; } }\n\n/* ---- run detail ---- */\n.cga-detail {\n  position: absolute;\n  top: 0;\n  right: 0;\n  bottom: 0;\n  width: min(560px, 100%);\n  overflow-y: auto;\n  background: var(--cga-bg);\n  border-left: 1px solid var(--cga-border);\n  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.25);\n}\n.cga-detail__head {\n  position: sticky;\n  top: 0;\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  padding: 10px 12px;\n  background: var(--cga-bg);\n  border-bottom: 1px solid var(--cga-border);\n}\n.cga-detail__title { flex: 1; min-width: 0; font-weight: 600; }\n.cga-detail__title .cga-muted { font-weight: 400; font-size: 12px; }\n\n.cga-jobs, .cga-steps { list-style: none; margin: 0; padding: 0; }\n.cga-job { border-bottom: 1px solid var(--cga-border); }\n.cga-job__head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 8px 12px;\n  border: 0;\n  background: transparent;\n  color: var(--cga-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.cga-job__head:hover { background: var(--cga-hover); }\n.cga-job__caret { width: 10px; color: var(--cga-muted); }\n.cga-job__name { flex: 1; font-weight: 600; }\n.cga-job__time, .cga-step__time { color: var(--cga-muted); font-size: 12px; }\n.cga-step { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 30px; }\n.cga-step__name { flex: 1; min-width: 0; }\n\n/* ---- notices ---- */\n.cga-empty { padding: 32px 16px; text-align: center; color: var(--cga-muted); }\n.cga-notice {\n  margin: 16px;\n  padding: 12px 16px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n}\n.cga-notice p { margin: 0 0 10px; }\n.cga-notice--error { border-color: var(--cga-failure); color: var(--cga-failure); }\n.cga-toast {\n  position: absolute;\n  top: 48px;\n  left: 50%;\n  transform: translateX(-50%);\n  z-index: 20;\n  padding: 6px 14px;\n  border-radius: 6px;\n  background: var(--cga-surface);\n  border: 1px solid var(--cga-border);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);\n}\n\n/* ---- settings modal ---- */\n.cga-modal {\n  position: absolute;\n  inset: 0;\n  z-index: 10;\n  display: flex;\n  align-items: flex-start;\n  justify-content: center;\n  padding: 40px 16px;\n  overflow-y: auto;\n  background: rgba(0, 0, 0, 0.45);\n}\n.cga-modal__body {\n  width: min(560px, 100%);\n  padding: 16px 20px;\n  border: 1px solid var(--cga-border);\n  border-radius: 8px;\n  background: var(--cga-bg);\n}\n.cga-modal__body h2 { margin: 0 0 12px; font-size: 16px; }\n.cga-modal__body h3 { margin: 0 0 4px; font-size: 13px; }\n.cga-modal__body p { margin: 0 0 8px; font-size: 12px; }\n.cga-field-group { margin-bottom: 16px; }\n.cga-modal__body label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }\n.cga-modal__body label.cga-check { flex-direction: row; }\n.cga-modal__body input:not([type='checkbox']) {\n  padding: 5px 8px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n  color: var(--cga-text);\n  font: inherit;\n}\n.cga-row { display: flex; gap: 8px; }\n.cga-row label { flex: 1; min-width: 0; }\n.cga-modal__foot { display: flex; justify-content: flex-end; gap: 8px; }\n\n@media (max-width: 640px) {\n  .cga-workflows { display: none; }\n  .cga-row { flex-direction: column; gap: 0; }\n}\n\n/* ---- MVP：工具栏、写操作、日志 ---- */\n.cga-root { --cga-warning: #d29922; }\n.cga-root.cga-light { --cga-warning: #9a6700; }\n\n.cga-text-error { color: var(--cga-failure); }\n.cga-link {\n  padding: 0;\n  border: 0;\n  background: none;\n  color: var(--cga-accent);\n  font: inherit;\n  cursor: pointer;\n}\n.cga-link:hover { text-decoration: underline; }\n\n.cga-btn--small { padding: 1px 8px; font-size: 12px; }\n.cga-btn--danger { background: var(--cga-failure); border-color: var(--cga-failure); color: #fff; }\n.cga-btn--danger:hover { background: var(--cga-failure); filter: brightness(1.1); }\n.cga-btn--danger-outline { color: var(--cga-failure); border-color: var(--cga-failure); }\n\n.cga-toolbar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--cga-border);\n  flex-wrap: wrap;\n}\n.cga-toolbar__title { font-weight: 600; }\n.cga-toolbar__action { margin-left: auto; }\n\n.cga-detail__actions {\n  display: flex;\n  gap: 6px;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--cga-border);\n}\n\n/* job 头部：左侧可点击展开，右侧是按钮 */\n.cga-job__head { padding: 0 12px 0 0; cursor: default; }\n.cga-job__head:hover { background: transparent; }\n.cga-job__toggle {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex: 1;\n  min-width: 0;\n  padding: 8px 12px;\n  border: 0;\n  background: transparent;\n  color: var(--cga-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.cga-job__toggle:hover { background: var(--cga-hover); }\n\n.cga-step-wrap { list-style: none; }\nbutton.cga-step {\n  width: 100%;\n  padding: 4px 12px 4px 22px;\n  border: 0;\n  background: transparent;\n  color: var(--cga-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\nbutton.cga-step:hover:not(:disabled) { background: var(--cga-hover); }\nbutton.cga-step:disabled { cursor: default; }\n\n.cga-log {\n  margin: 2px 12px 8px 30px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n  max-height: 480px;\n  overflow: auto;\n}\n.cga-log--message { padding: 8px 10px; font-size: 12px; }\n.cga-log__truncated {\n  position: sticky;\n  top: 0;\n  padding: 4px 10px;\n  font-size: 12px;\n  color: var(--cga-muted);\n  background: var(--cga-surface);\n  border-bottom: 1px solid var(--cga-border);\n}\n.cga-log__body {\n  margin: 0;\n  padding: 6px 0;\n  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;\n}\n.cga-log__line { display: flex; padding: 0 10px; }\n.cga-log__line:hover { background: var(--cga-hover); }\n.cga-log__n {\n  flex-shrink: 0;\n  width: 44px;\n  padding-right: 10px;\n  text-align: right;\n  color: var(--cga-muted);\n  user-select: none;\n}\n.cga-log__text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }\n.cga-log__line--group .cga-log__text { font-weight: 600; }\n.cga-log__line--group .cga-log__text::before { content: '▸ '; color: var(--cga-muted); }\n.cga-log__line--endgroup { display: none; }\n.cga-log__line--error { background: rgba(248, 81, 73, 0.12); }\n.cga-log__line--error .cga-log__text { color: var(--cga-failure); }\n.cga-log__line--warning .cga-log__text { color: var(--cga-warning); }\n.cga-log__line--notice .cga-log__text { color: var(--cga-accent); }\n.cga-log__line--command .cga-log__text, .cga-log__line--debug .cga-log__text { color: var(--cga-muted); }\n\n.cga-modal__body--small { width: min(420px, 100%); }\n.cga-confirm__message { margin-bottom: 12px; }\n.cga-modal__hint { margin-right: auto; align-self: center; font-size: 12px; }\n.cga-modal__body select {\n  padding: 5px 8px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n  color: var(--cga-text);\n  font: inherit;\n}\n.cga-row--inline { align-items: center; }\n.cga-row--inline input { flex: 1; min-width: 0; }\n";
+const stylesRaw = "/* 所有 class 以 cga- 开头，避免与宿主样式冲突 */\n\n.cga-root {\n  --cga-bg: #0d1117;\n  --cga-surface: #161b22;\n  --cga-border: #30363d;\n  --cga-text: #e6edf3;\n  --cga-muted: #8b949e;\n  --cga-accent: #2f81f7;\n  --cga-success: #3fb950;\n  --cga-failure: #f85149;\n  --cga-running: #d29922;\n  --cga-hover: rgba(177, 186, 196, 0.12);\n\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  background: var(--cga-bg);\n  color: var(--cga-text);\n  font: 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;\n}\n\n.cga-root.cga-light {\n  --cga-bg: #ffffff;\n  --cga-surface: #f6f8fa;\n  --cga-border: #d0d7de;\n  --cga-text: #1f2328;\n  --cga-muted: #59636e;\n  --cga-accent: #0969da;\n  --cga-success: #1a7f37;\n  --cga-failure: #cf222e;\n  --cga-running: #9a6700;\n  --cga-hover: rgba(208, 215, 222, 0.32);\n}\n\n.cga-root *, .cga-root *::before, .cga-root *::after { box-sizing: border-box; }\n.cga-root a { color: var(--cga-accent); text-decoration: none; }\n.cga-root a:hover { text-decoration: underline; }\n.cga-root code {\n  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;\n  font-size: 12px;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--cga-hover);\n}\n\n.cga-muted { color: var(--cga-muted); }\n\n/* ---- header ---- */\n.cga-header {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--cga-border);\n  flex-wrap: wrap;\n}\n.cga-header__repo { display: flex; align-items: center; gap: 8px; font-weight: 600; }\n.cga-header__actions { margin-left: auto; display: flex; gap: 6px; }\n\n.cga-tag {\n  font-size: 11px;\n  font-weight: 400;\n  padding: 0 6px;\n  border: 1px solid var(--cga-border);\n  border-radius: 10px;\n  color: var(--cga-muted);\n}\n\n.cga-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }\n\n/* ---- buttons ---- */\n.cga-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 3px 10px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n  color: var(--cga-text);\n  font: inherit;\n  cursor: pointer;\n}\n.cga-root a.cga-btn { color: var(--cga-text); text-decoration: none; }\n.cga-btn:hover { background: var(--cga-hover); }\n.cga-btn:disabled { opacity: 0.5; cursor: default; }\n.cga-btn--primary { background: var(--cga-accent); border-color: var(--cga-accent); color: #fff; }\n.cga-btn--primary:hover { background: var(--cga-accent); filter: brightness(1.1); }\n.cga-btn--ghost { background: transparent; border-color: transparent; }\n\n/* ---- layout ---- */\n.cga-layout { position: relative; display: flex; flex: 1; min-height: 0; }\n\n.cga-workflows {\n  width: 220px;\n  flex-shrink: 0;\n  overflow-y: auto;\n  padding: 8px;\n  border-right: 1px solid var(--cga-border);\n}\n.cga-workflows__item {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  padding: 5px 8px;\n  border: 0;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--cga-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.cga-workflows__item:hover { background: var(--cga-hover); }\n.cga-workflows__item.is-active { background: var(--cga-hover); font-weight: 600; }\n.cga-workflows__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n\n.cga-main { flex: 1; min-width: 0; overflow-y: auto; }\n\n/* ---- run list ---- */\n.cga-runs { list-style: none; margin: 0; padding: 0; }\n.cga-run {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  width: 100%;\n  padding: 8px 12px;\n  border: 0;\n  border-bottom: 1px solid var(--cga-border);\n  background: transparent;\n  color: var(--cga-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.cga-run:hover, .cga-run.is-active { background: var(--cga-hover); }\n.cga-run__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }\n.cga-run__title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.cga-run__meta { color: var(--cga-muted); font-size: 12px; }\n.cga-run__time {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  color: var(--cga-muted);\n  font-size: 12px;\n  white-space: nowrap;\n}\n\n/* ---- status icon ---- */\n.cga-status {\n  display: inline-flex;\n  justify-content: center;\n  width: 16px;\n  flex-shrink: 0;\n  font-weight: 700;\n}\n.cga-status--success { color: var(--cga-success); }\n.cga-status--failure { color: var(--cga-failure); }\n.cga-status--running { color: var(--cga-running); animation: cga-pulse 1.2s ease-in-out infinite; }\n.cga-status--queued { color: var(--cga-running); }\n.cga-status--cancelled, .cga-status--skipped, .cga-status--neutral { color: var(--cga-muted); }\n@keyframes cga-pulse { 50% { opacity: 0.35; } }\n\n/* ---- run detail ---- */\n.cga-detail {\n  position: absolute;\n  top: 0;\n  right: 0;\n  bottom: 0;\n  width: min(560px, 100%);\n  overflow-y: auto;\n  background: var(--cga-bg);\n  border-left: 1px solid var(--cga-border);\n  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.25);\n}\n.cga-detail__head {\n  position: sticky;\n  top: 0;\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  padding: 10px 12px;\n  background: var(--cga-bg);\n  border-bottom: 1px solid var(--cga-border);\n}\n.cga-detail__title { flex: 1; min-width: 0; font-weight: 600; }\n.cga-detail__title .cga-muted { font-weight: 400; font-size: 12px; }\n\n.cga-jobs, .cga-steps { list-style: none; margin: 0; padding: 0; }\n.cga-job { border-bottom: 1px solid var(--cga-border); }\n.cga-job__head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 8px 12px;\n  border: 0;\n  background: transparent;\n  color: var(--cga-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.cga-job__head:hover { background: var(--cga-hover); }\n.cga-job__caret { width: 10px; color: var(--cga-muted); }\n.cga-job__name { flex: 1; font-weight: 600; }\n.cga-job__time, .cga-step__time { color: var(--cga-muted); font-size: 12px; }\n.cga-step { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 30px; }\n.cga-step__name { flex: 1; min-width: 0; }\n\n/* ---- notices ---- */\n.cga-empty { padding: 32px 16px; text-align: center; color: var(--cga-muted); }\n.cga-notice {\n  margin: 16px;\n  padding: 12px 16px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n}\n.cga-notice p { margin: 0 0 10px; }\n.cga-notice--error { border-color: var(--cga-failure); color: var(--cga-failure); }\n.cga-toast {\n  position: absolute;\n  top: 48px;\n  left: 50%;\n  transform: translateX(-50%);\n  z-index: 20;\n  padding: 6px 14px;\n  border-radius: 6px;\n  background: var(--cga-surface);\n  border: 1px solid var(--cga-border);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);\n}\n\n/* ---- settings modal ---- */\n.cga-modal {\n  position: absolute;\n  inset: 0;\n  z-index: 10;\n  display: flex;\n  align-items: flex-start;\n  justify-content: center;\n  padding: 40px 16px;\n  overflow-y: auto;\n  background: rgba(0, 0, 0, 0.45);\n}\n.cga-modal__body {\n  width: min(560px, 100%);\n  padding: 16px 20px;\n  border: 1px solid var(--cga-border);\n  border-radius: 8px;\n  background: var(--cga-bg);\n}\n.cga-modal__body h2 { margin: 0 0 12px; font-size: 16px; }\n.cga-modal__body h3 { margin: 0 0 4px; font-size: 13px; }\n.cga-modal__body p { margin: 0 0 8px; font-size: 12px; }\n.cga-field-group { margin-bottom: 16px; }\n.cga-modal__body label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }\n.cga-modal__body label.cga-check { flex-direction: row; }\n.cga-modal__body input:not([type='checkbox']) {\n  padding: 5px 8px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n  color: var(--cga-text);\n  font: inherit;\n}\n.cga-row { display: flex; gap: 8px; }\n.cga-row label { flex: 1; min-width: 0; }\n.cga-modal__foot { display: flex; justify-content: flex-end; gap: 8px; }\n\n@media (max-width: 640px) {\n  .cga-workflows { display: none; }\n  .cga-row { flex-direction: column; gap: 0; }\n}\n\n/* ---- MVP：工具栏、写操作、日志 ---- */\n.cga-root { --cga-warning: #d29922; }\n.cga-root.cga-light { --cga-warning: #9a6700; }\n\n.cga-text-error { color: var(--cga-failure); }\n.cga-link {\n  padding: 0;\n  border: 0;\n  background: none;\n  color: var(--cga-accent);\n  font: inherit;\n  cursor: pointer;\n}\n.cga-link:hover { text-decoration: underline; }\n\n.cga-btn--small { padding: 1px 8px; font-size: 12px; }\n.cga-btn--danger { background: var(--cga-failure); border-color: var(--cga-failure); color: #fff; }\n.cga-btn--danger:hover { background: var(--cga-failure); filter: brightness(1.1); }\n.cga-btn--danger-outline { color: var(--cga-failure); border-color: var(--cga-failure); }\n\n.cga-toolbar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--cga-border);\n  flex-wrap: wrap;\n}\n.cga-toolbar__title { font-weight: 600; }\n.cga-toolbar__action { margin-left: auto; }\n\n.cga-detail__actions {\n  display: flex;\n  gap: 6px;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--cga-border);\n}\n\n/* job 头部：左侧可点击展开，右侧是按钮 */\n.cga-job__head { padding: 0 12px 0 0; cursor: default; }\n.cga-job__head:hover { background: transparent; }\n.cga-job__toggle {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex: 1;\n  min-width: 0;\n  padding: 8px 12px;\n  border: 0;\n  background: transparent;\n  color: var(--cga-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.cga-job__toggle:hover { background: var(--cga-hover); }\n\n.cga-step-wrap { list-style: none; }\nbutton.cga-step {\n  width: 100%;\n  padding: 4px 12px 4px 22px;\n  border: 0;\n  background: transparent;\n  color: var(--cga-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\nbutton.cga-step:hover:not(:disabled) { background: var(--cga-hover); }\nbutton.cga-step:disabled { cursor: default; }\n\n.cga-log {\n  position: relative; /* 定位日志行时 offsetTop 以日志框为基准 */\n  margin: 2px 12px 8px 30px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n  max-height: 480px;\n  overflow: auto;\n}\n.cga-log--message { padding: 8px 10px; font-size: 12px; }\n.cga-log__truncated {\n  position: sticky;\n  top: 0;\n  padding: 4px 10px;\n  font-size: 12px;\n  color: var(--cga-muted);\n  background: var(--cga-surface);\n  border-bottom: 1px solid var(--cga-border);\n}\n.cga-log__body {\n  margin: 0;\n  padding: 6px 0;\n  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;\n}\n.cga-log__line { display: flex; padding: 0 10px; }\n.cga-log__line:hover { background: var(--cga-hover); }\n.cga-log__n {\n  flex-shrink: 0;\n  width: 44px;\n  padding-right: 10px;\n  text-align: right;\n  color: var(--cga-muted);\n  user-select: none;\n}\n.cga-log__text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }\n.cga-log__line--group .cga-log__text { font-weight: 600; }\n.cga-log__line--group .cga-log__text::before { content: '▸ '; color: var(--cga-muted); }\n.cga-log__line--endgroup { display: none; }\n.cga-log__line--error { background: rgba(248, 81, 73, 0.12); }\n.cga-log__line--error .cga-log__text { color: var(--cga-failure); }\n.cga-log__line--warning .cga-log__text { color: var(--cga-warning); }\n.cga-log__line--notice .cga-log__text { color: var(--cga-accent); }\n.cga-log__line--command .cga-log__text, .cga-log__line--debug .cga-log__text { color: var(--cga-muted); }\n\n.cga-modal__body--small { width: min(420px, 100%); }\n.cga-confirm__message { margin-bottom: 12px; }\n.cga-modal__hint { margin-right: auto; align-self: center; font-size: 12px; }\n.cga-modal__body select {\n  padding: 5px 8px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n  color: var(--cga-text);\n  font: inherit;\n}\n.cga-row--inline { align-items: center; }\n.cga-row--inline input { flex: 1; min-width: 0; }\n\n/* ---- 二期：定位高亮、诊断/部署/artifacts 面板、当前提交徽标 ---- */\n.cga-log__line.is-focused { outline: 1px solid var(--cga-failure); outline-offset: -1px; }\n\n.cga-panel {\n  margin: 8px 12px;\n  padding: 8px 10px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-surface);\n  font-size: 13px;\n}\n.cga-panel--failure { border-left: 3px solid var(--cga-failure); }\n.cga-panel--waiting { border-left: 3px solid var(--cga-running); }\n.cga-panel__head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }\n.cga-panel__title { font-weight: 600; margin-right: auto; }\n\n.cga-diag-job + .cga-diag-job { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--cga-border); }\n.cga-diag-job__name { font-weight: 600; margin-bottom: 4px; }\n.cga-annotations { list-style: none; margin: 0; padding: 0; }\n.cga-annotation { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; }\n.cga-annotation__level { flex-shrink: 0; font-size: 11px; font-weight: 600; }\n.cga-annotation--failure .cga-annotation__level { color: var(--cga-failure); }\n.cga-annotation--warning .cga-annotation__level { color: var(--cga-warning); }\n.cga-annotation--notice .cga-annotation__level { color: var(--cga-accent); }\n.cga-annotation__msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }\n.cga-annotation .cga-link { flex-shrink: 0; }\n.cga-diag-md {\n  width: 100%;\n  height: 220px;\n  margin-top: 8px;\n  padding: 6px 8px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-bg);\n  color: var(--cga-text);\n  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;\n  resize: vertical;\n}\n\n.cga-artifacts { list-style: none; margin: 0; padding: 0; }\n.cga-artifact { display: flex; align-items: center; gap: 8px; padding: 3px 0; flex-wrap: wrap; }\n.cga-artifact__name { flex: 1; min-width: 120px; overflow-wrap: anywhere; }\n.cga-artifact__saved { font-size: 11px; overflow-wrap: anywhere; }\n.cga-deploy-actions { margin-top: 8px; }\n.cga-deploy-actions input {\n  padding: 4px 8px;\n  border: 1px solid var(--cga-border);\n  border-radius: 6px;\n  background: var(--cga-bg);\n  color: var(--cga-text);\n  font: inherit;\n}\n\n.cga-head-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 8px;\n  border: 1px solid var(--cga-border);\n  border-radius: 999px;\n  font-size: 12px;\n  white-space: nowrap;\n}\n.cga-head-badge--success { color: var(--cga-success); border-color: var(--cga-success); }\n.cga-head-badge--failure { color: var(--cga-failure); border-color: var(--cga-failure); }\n.cga-head-badge--active { color: var(--cga-running); border-color: var(--cga-running); }\n.cga-head-badge--none { color: var(--cga-muted); }\n";
 const STYLE_ID = "cga-plugin-styles";
 if (typeof document !== "undefined" && !document.getElementById(STYLE_ID)) {
   const el2 = document.createElement("style");

@@ -14,9 +14,11 @@ interface Props {
   jobId: number;
   step: number;
   jobStatus: RunStatus;
+  /** 需要滚动到并高亮的行号（整份 job 日志中的行号）；nonce 变化时重新定位 */
+  focus?: { line: number; nonce: number };
 }
 
-export const LogViewer: React.FC<Props> = ({ client, jobId, step, jobStatus }) => {
+export const LogViewer: React.FC<Props> = ({ client, jobId, step, jobStatus, focus }) => {
   const [data, setData] = useState<JobLogs | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tail, setTail] = useState(DEFAULT_TAIL);
@@ -43,17 +45,43 @@ export const LogViewer: React.FC<Props> = ({ client, jobId, step, jobStatus }) =
   const interval = notReady ? (data as { retryAfterMs: number }).retryAfterMs : active ? ACTIVE_POLL_MS : null;
   usePolling(load, interval, [load]);
 
-  // 首次加载滚到日志框底部（报错通常在最后）；运行中时，只在用户停留在底部附近时跟随新输出。
-  // 只滚动日志框本身，不滚动页面。
+  // 要定位的行不在当前窗口里时，扩大到最大行数再找
+  useEffect(() => {
+    if (!focus || !data?.ready || tail >= MAX_TAIL) return;
+    const first = data.lines[0]?.n;
+    if (first !== undefined && focus.line < first && data.totalLines > data.lines.length) setTail(MAX_TAIL);
+  }, [focus, data, tail]);
+
+  /** 把指定行滚到日志框中间（只滚动日志框本身，不滚动页面） */
+  const scrollToLine = (line: number): boolean => {
+    const box = boxRef.current;
+    const el = box?.querySelector<HTMLElement>(`[data-n="${line}"]`);
+    if (!box || !el) return false;
+    box.scrollTop = el.offsetTop - box.clientHeight / 2;
+    return true;
+  };
+
+  // 首次加载：滚到最后一条报错（没有报错时滚到底部）。
+  // 运行中：只在用户停留在底部附近时跟随新输出。
   useEffect(() => {
     const box = boxRef.current;
     if (!box || !data?.ready) return;
-    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-    if (!scrolledOnce.current || (active && nearBottom)) {
-      box.scrollTop = box.scrollHeight;
+    if (focus && scrollToLine(focus.line)) {
       scrolledOnce.current = true;
+      return;
     }
-  }, [active, data]);
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    if (!scrolledOnce.current) {
+      scrolledOnce.current = true;
+      const lastError = [...data.lines].reverse().find(l => l.kind === 'error');
+      if (!active && lastError && scrollToLine(lastError.n)) return;
+      box.scrollTop = box.scrollHeight;
+    } else if (active && nearBottom) {
+      box.scrollTop = box.scrollHeight;
+    }
+    // focus.nonce 变化时重新定位
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, data, focus?.nonce]);
 
   if (error) {
     return (
@@ -79,7 +107,11 @@ export const LogViewer: React.FC<Props> = ({ client, jobId, step, jobStatus }) =
       )}
       <pre className="cga-log__body">
         {data.lines.map(l => (
-          <div key={l.n} className={`cga-log__line cga-log__line--${l.kind}`}>
+          <div
+            key={l.n}
+            data-n={l.n}
+            className={`cga-log__line cga-log__line--${l.kind}${focus?.line === l.n ? ' is-focused' : ''}`}
+          >
             <span className="cga-log__n">{l.n}</span>
             <span className="cga-log__text">{l.text}</span>
           </div>

@@ -1,11 +1,19 @@
 // GitHub Actions 的读取接口。GitHub 原始响应在这里裁剪成 shared/types 中的精简结构，减少传给前端的数据量。
 
-import type {
-  DispatchResult, Job, Run, RunAction, RunDetail, RunList, RunStatusFilter, Step, Workflow, WorkflowInputs,
+import {
+  isActiveStatus,
+  type Annotation, type Artifact, type ArtifactDownloadResult, type DispatchResult, type HeadStatus, type Job, type JobDiagnosis, type PendingDeployment,
+  type ReviewRequest, type Run, type RunAction, type RunDetail, type RunDiagnosis, type RunList, type RunStatusFilter,
+  type Step, type Workflow, type WorkflowInputs,
 } from '../shared/types';
 import type { RepoSession } from './repo.service';
 import { AppError } from './http';
 import { parseDispatchInputs, validateDispatchValues, validateRef } from './workflow-inputs';
+import { FAILED_CONCLUSIONS, buildDiagnosisMarkdown, locateAnnotations, mapAnnotation, pickFailedSteps } from './diagnose';
+import { loadJobLog } from './logs.service';
+import { CONFIG_DIR, ensureGitignored } from './config.service';
+import path from 'path';
+import { promises as fs } from 'fs';
 
 // GitHub 原始响应只在本文件内使用，不为它维护完整类型
 type Raw = any;
@@ -216,4 +224,168 @@ export async function rerunJob(s: RepoSession, jobId: number): Promise<{ accepte
     friendlyWriteError(e, 'rerun-job');
   }
   return { accepted: true };
+}
+
+// ---- 失败诊断 ----
+
+const DIAG_MAX_JOBS = 5;
+const DIAG_TAIL_LINES = 80;
+
+async function listAnnotations(s: RepoSession, jobId: number): Promise<{ items: Annotation[]; note?: string }> {
+  try {
+    const raw = await s.client.get<Raw[]>(`${s.repoPath}/check-runs/${jobId}/annotations?per_page=100`);
+    return { items: (Array.isArray(raw) ? raw : []).map(mapAnnotation) };
+  } catch (e) {
+    if (e instanceof AppError && e.status === 403) {
+      return { items: [], note: 'token 没有 Checks 读取权限，无法读取报错注解（fine-grained token 需要勾选 Checks: Read）' };
+    }
+    throw e;
+  }
+}
+
+export async function getJobAnnotations(s: RepoSession, jobId: number): Promise<Annotation[]> {
+  const { items, note } = await listAnnotations(s, jobId);
+  if (note) throw new AppError('GITHUB_ERROR', note, 403);
+  return items;
+}
+
+async function diagnoseJob(s: RepoSession, job: Job): Promise<JobDiagnosis> {
+  const [ann, loaded] = await Promise.all([listAnnotations(s, job.id), loadJobLog(s, job.id)]);
+  const diag: JobDiagnosis = {
+    jobId: job.id,
+    jobName: job.name,
+    conclusion: job.conclusion,
+    htmlUrl: job.htmlUrl,
+    annotations: ann.items,
+    failedSteps: [],
+  };
+  const notes: string[] = ann.note ? [ann.note] : [];
+  if (loaded.ready) {
+    diag.annotations = locateAnnotations(ann.items, loaded.parsed.byStep);
+    diag.failedSteps = pickFailedSteps(job.steps, loaded.parsed.byStep, loaded.parsed.all, DIAG_TAIL_LINES);
+  } else {
+    notes.push(`日志不可用：${loaded.reason}`);
+  }
+  if (notes.length) diag.logNote = notes.join('；');
+  return diag;
+}
+
+/** 汇总一个 run 里失败 job 的注解和失败 step 的日志尾部，并生成可以直接交给 Claude 的 markdown */
+export async function diagnoseRun(s: RepoSession, runId: number): Promise<RunDiagnosis> {
+  const detail = await getRunDetail(s, runId);
+  const failed = detail.jobs.filter(j => j.conclusion && FAILED_CONCLUSIONS.has(j.conclusion)).slice(0, DIAG_MAX_JOBS);
+  const jobs = await Promise.all(failed.map(j => diagnoseJob(s, j)));
+  const repo = `${s.repo.ref.owner}/${s.repo.ref.repo}`;
+  return { jobs, markdown: buildDiagnosisMarkdown(detail.run, repo, jobs) };
+}
+
+// ---- artifacts ----
+
+export async function listArtifacts(s: RepoSession, runId: number): Promise<Artifact[]> {
+  const res = await s.client.get<Raw>(`${s.repoPath}/actions/runs/${runId}/artifacts?per_page=100`);
+  const web = s.repo.host.webBase ?? '';
+  return (res.artifacts ?? []).map((a: Raw) => ({
+    id: a.id,
+    name: a.name,
+    sizeInBytes: a.size_in_bytes ?? 0,
+    expired: a.expired === true,
+    expiresAt: a.expires_at ?? null,
+    htmlUrl: `${web}/${s.repo.ref.owner}/${s.repo.ref.repo}/actions/runs/${runId}/artifacts/${a.id}`,
+  }));
+}
+
+// ---- 部署审批 ----
+
+export async function listPendingDeployments(s: RepoSession, runId: number): Promise<PendingDeployment[]> {
+  const res = await s.client.get<Raw[]>(`${s.repoPath}/actions/runs/${runId}/pending_deployments`);
+  return (Array.isArray(res) ? res : []).map((d: Raw) => ({
+    environmentId: d.environment?.id,
+    environmentName: d.environment?.name ?? '',
+    environmentUrl: d.environment?.html_url ?? null,
+    waitTimer: d.wait_timer ?? 0,
+    waitTimerStartedAt: d.wait_timer_started_at ?? null,
+    currentUserCanApprove: d.current_user_can_approve === true,
+    reviewers: (d.reviewers ?? []).map((r: Raw) => r.reviewer?.login ?? r.reviewer?.name ?? r.reviewer?.slug ?? '').filter(Boolean),
+  }));
+}
+
+export function validateReview(body: unknown): ReviewRequest {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  if (b.state !== 'approved' && b.state !== 'rejected') throw new AppError('BAD_REQUEST', 'state 必须是 approved 或 rejected');
+  const ids = b.environmentIds;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 50 || !ids.every(id => Number.isSafeInteger(id) && (id as number) > 0)) {
+    throw new AppError('BAD_REQUEST', 'environmentIds 必须是非空的正整数数组');
+  }
+  const comment = typeof b.comment === 'string' ? b.comment.trim() : '';
+  if (comment.length > 1000) throw new AppError('BAD_REQUEST', '审批意见不能超过 1000 字');
+  return { state: b.state, environmentIds: ids as number[], comment };
+}
+
+/** 批准或拒绝等待审批的部署。只提交当前 run 确实在等待、且当前用户有权审批的环境 */
+export async function reviewDeployments(s: RepoSession, runId: number, body: unknown): Promise<{ accepted: true }> {
+  const req = validateReview(body);
+  const pending = await listPendingDeployments(s, runId);
+  const allowed = new Set(pending.filter(p => p.currentUserCanApprove).map(p => p.environmentId));
+  const bad = req.environmentIds.filter(id => !allowed.has(id));
+  if (bad.length) throw new AppError('BAD_REQUEST', '部分环境不在等待审批，或你没有审批权限，请刷新后重试');
+  await s.client.write('POST', `${s.repoPath}/actions/runs/${runId}/pending_deployments`, {
+    environment_ids: req.environmentIds,
+    state: req.state,
+    // GitHub 要求 comment 字段存在
+    comment: req.comment || (req.state === 'approved' ? 'Approved from CloudCLI' : 'Rejected from CloudCLI'),
+  });
+  return { accepted: true };
+}
+
+// ---- 当前提交的 CI 状态 ----
+
+export async function getHeadStatus(s: RepoSession, sha: string): Promise<HeadStatus> {
+  const res = await s.client.get<Raw>(`${s.repoPath}/actions/runs?head_sha=${sha}&per_page=100`);
+  const runs: Run[] = (res.workflow_runs ?? []).map(mapRun);
+  // 同一个 workflow 可能被重跑过多次，只看每个 workflow + event 的最新一次
+  const latest = new Map<string, Run>();
+  for (const r of runs) {
+    const key = `${r.workflowId}:${r.event}`;
+    const prev = latest.get(key);
+    if (!prev || r.id > prev.id) latest.set(key, r);
+  }
+  const status: HeadStatus = { sha, total: 0, success: 0, failure: 0, active: 0, other: 0, none: latest.size === 0 };
+  for (const r of latest.values()) {
+    status.total++;
+    if (isActiveStatus(r.status)) status.active++;
+    else if (r.conclusion === 'success' || r.conclusion === 'skipped' || r.conclusion === 'neutral') status.success++;
+    else if (r.conclusion && FAILED_CONCLUSIONS.has(r.conclusion)) status.failure++;
+    else status.other++;
+  }
+  return status;
+}
+
+// ---- artifact 下载 ----
+
+export const ARTIFACT_MAX_BYTES = 1024 * 1024 * 1024;
+
+/** artifact 名称转成安全的文件名：只保留字母、数字、点、横线、下划线，且不以点开头 */
+export function safeFileName(name: string): string {
+  const cleaned = name.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '').slice(0, 100);
+  return cleaned || 'artifact';
+}
+
+/**
+ * 下载 artifact 到 <project>/.GitHubActions/artifacts/<runId>/<name>.zip（目录已被 .gitignore 忽略）。
+ * 只保存 zip，不解压，避免压缩包里的路径穿越。
+ */
+export async function downloadArtifact(s: RepoSession, projectPath: string, artifactId: number): Promise<ArtifactDownloadResult> {
+  const a = await s.client.get<Raw>(`${s.repoPath}/actions/artifacts/${artifactId}`);
+  if (a.expired) throw new AppError('BAD_REQUEST', 'artifact 已过期，无法下载');
+  if ((a.size_in_bytes ?? 0) > ARTIFACT_MAX_BYTES) {
+    throw new AppError('BAD_REQUEST', `artifact 大于 ${ARTIFACT_MAX_BYTES / 1024 / 1024} MB，请在 GitHub 网页下载`);
+  }
+  const runId = Number(a.workflow_run?.id);
+  const dirRel = path.join(CONFIG_DIR, 'artifacts', Number.isSafeInteger(runId) && runId > 0 ? String(runId) : 'unknown');
+  const dir = path.join(projectPath, dirRel);
+  await fs.mkdir(dir, { recursive: true });
+  await ensureGitignored(projectPath);
+  const file = `${safeFileName(String(a.name ?? ''))}.zip`;
+  const bytes = await s.client.downloadToFile(`${s.repoPath}/actions/artifacts/${artifactId}/zip`, path.join(dir, file), ARTIFACT_MAX_BYTES);
+  return { relativePath: path.join(dirRel, file), bytes };
 }

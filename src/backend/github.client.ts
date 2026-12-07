@@ -1,6 +1,7 @@
 // GitHub REST 客户端：带 ETag 条件请求（304 不计入限额），可配置 apiBase 以支持 GHE。
 
 import crypto from 'crypto';
+import fs from 'fs';
 import { AppError } from './http';
 
 interface CacheEntry {
@@ -122,9 +123,49 @@ export class GithubClient {
     return readTail(res, maxBytes);
   }
 
-  private async send(url: string, init: RequestInit): Promise<Response> {
+  /**
+   * 把需要跳转到签名地址的二进制内容（artifact zip）流式写入 destFile。
+   * 先写 destFile.part，完成后再改名；超过 maxBytes 时中止并删除临时文件。跳转后的请求不带 token。
+   */
+  async downloadToFile(apiPath: string, destFile: string, maxBytes: number): Promise<number> {
+    let res = await this.send(this.opts.apiBase + apiPath, { method: 'GET', headers: this.headers(), redirect: 'manual' }, 60000);
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      if (!location || !/^https:\/\//i.test(location)) throw new AppError('GITHUB_ERROR', 'GitHub 返回了无效的下载地址');
+      res = await this.send(location, { method: 'GET', redirect: 'follow' }, 10 * 60000);
+    }
+    if (res.status === 410) throw new AppError('GITHUB_ERROR', 'artifact 已过期，GitHub 不再保留', 410);
+    if (!res.ok) throw await toGithubError(res);
+    if (!res.body) throw new AppError('GITHUB_ERROR', 'GitHub 返回了空内容');
+
+    const tmp = `${destFile}.part`;
+    const out = fs.createWriteStream(tmp, { mode: 0o600 });
+    let bytes = 0;
     try {
-      return await this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(this.opts.timeoutMs ?? 15000) });
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.length;
+        if (bytes > maxBytes) {
+          await reader.cancel();
+          throw new AppError('BAD_REQUEST', `artifact 超过 ${Math.round(maxBytes / 1024 / 1024)} MB，请在 GitHub 网页下载`);
+        }
+        if (!out.write(value)) await new Promise<void>(r => out.once('drain', () => r()));
+      }
+      await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())));
+      await fs.promises.rename(tmp, destFile);
+      return bytes;
+    } catch (e) {
+      out.destroy();
+      await fs.promises.rm(tmp, { force: true });
+      throw e;
+    }
+  }
+
+  private async send(url: string, init: RequestInit, timeoutMs = this.opts.timeoutMs ?? 15000): Promise<Response> {
+    try {
+      return await this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
       const name = e instanceof Error ? e.name : '';
       throw new AppError('GITHUB_ERROR', name === 'TimeoutError' ? '请求 GitHub 超时' : `无法连接 GitHub：${(e as Error).message}`);

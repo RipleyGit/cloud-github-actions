@@ -9,7 +9,7 @@ const DEFAULT_TAIL = 1000;
 const MAX_TAIL = 5000;
 const RETRY_MS = 5000;
 
-interface ParsedJobLog {
+export interface ParsedJobLog {
   all: LogLine[];
   byStep: Map<number, LogLine[]>;
   truncatedHead: boolean;
@@ -40,13 +40,18 @@ export function clampTail(raw: number | undefined): number {
   return Math.min(Math.max(1, raw), MAX_TAIL);
 }
 
-export async function getJobLogs(s: RepoSession, jobId: number, step: number | undefined, tail: number): Promise<JobLogs> {
+export type LoadedJobLog =
+  | { ready: true; status: RunStatus; job: RawJob; parsed: ParsedJobLog }
+  | { ready: false; status: RunStatus; job: RawJob; reason: string };
+
+/** 读取 job 信息并下载、解析整份日志。日志诊断和按 step 查看共用 */
+export async function loadJobLog(s: RepoSession, jobId: number): Promise<LoadedJobLog> {
   const job = await s.client.get<RawJob>(`${s.repoPath}/actions/jobs/${jobId}`);
   const status = job.status as RunStatus;
   const steps: StepTiming[] = (job.steps ?? []).map((st: RawJob) => ({ number: st.number, startedAt: st.started_at ?? null }));
 
   if (status !== 'completed' && !steps.some(st => st.startedAt)) {
-    return { ready: false, jobStatus: status, reason: 'job 还没有开始运行', retryAfterMs: RETRY_MS };
+    return { ready: false, status, job, reason: 'job 还没有开始运行' };
   }
 
   const cacheKey = `${s.repo.ref.host}/${s.repo.ref.owner}/${s.repo.ref.repo}#${jobId}#${job.run_attempt ?? 1}`;
@@ -56,15 +61,22 @@ export async function getJobLogs(s: RepoSession, jobId: number, step: number | u
     if (!res) {
       return {
         ready: false,
-        jobStatus: status,
+        status,
+        job,
         reason: isActiveStatus(status) ? '日志还在生成中，稍后自动重试' : 'GitHub 暂时没有返回这个 job 的日志',
-        retryAfterMs: RETRY_MS,
       };
     }
     const lines = parseLogText(res.text);
     parsed = { all: toLogLines(lines), byStep: assignSteps(lines, steps), truncatedHead: res.truncatedHead };
     if (status === 'completed') cacheSet(cacheKey, parsed);
   }
+  return { ready: true, status, job, parsed };
+}
+
+export async function getJobLogs(s: RepoSession, jobId: number, step: number | undefined, tail: number): Promise<JobLogs> {
+  const loaded = await loadJobLog(s, jobId);
+  if (!loaded.ready) return { ready: false, jobStatus: loaded.status, reason: loaded.reason, retryAfterMs: RETRY_MS };
+  const { parsed, status } = loaded;
 
   const selected = step === undefined ? parsed.all : parsed.byStep.get(step) ?? [];
   const sliced = selected.length > tail ? selected.slice(selected.length - tail) : selected;

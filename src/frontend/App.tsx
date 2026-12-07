@@ -10,6 +10,7 @@ import { RunDetail } from './RunDetail';
 import { SettingsModal } from './SettingsModal';
 import { ConfirmDialog, type ConfirmRequest } from './ConfirmDialog';
 import { DispatchModal } from './DispatchModal';
+import { HeadBadge } from './HeadBadge';
 
 // 轮询间隔，见设计文档 4.4 节
 const RUNS_ACTIVE_MS = 5000;
@@ -223,6 +224,7 @@ export const App: React.FC = () => {
             只看当前分支{pctx?.branch && <code>{pctx.branch}</code>}
           </label>
         )}
+        {ready && pctx?.headSha && <HeadBadge client={client} sha={pctx.headSha} refreshKey={refreshKey} />}
         <div className="cga-header__actions">
           {ready && <button className="cga-btn" onClick={() => setRefreshKey(k => k + 1)}>刷新</button>}
           {projectPath && <button className="cga-btn" onClick={() => setShowSettings(true)} aria-label="设置">⚙</button>}

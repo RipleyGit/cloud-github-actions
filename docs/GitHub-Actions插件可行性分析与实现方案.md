@@ -70,6 +70,9 @@
 
 - classic PAT：`repo`。只有修改 `.github/workflows/*` 文件时才需要 `workflow`，本插件不需要。
 - fine-grained token：Actions（Read and write）、Contents（Read，用于读取 workflow YAML）、Metadata（Read）。
+  二期的失败诊断要读 annotations，还需要 Checks（Read）；没有这项时诊断面板只显示失败 step 的日志尾部。
+- 部署审批除了 token 权限，还要求当前用户是该 environment 的 required reviewer（GitHub 返回 `current_user_can_approve`）。
+  fine-grained token 审批部署具体需要哪一项权限，还没有在真实仓库上确认；classic PAT 的 `repo` 足够。
 
 ## 4. 实现方案
 
@@ -81,7 +84,7 @@
 | `issues.service.ts` | `backend/actions.service.ts` | workflows、runs、jobs、日志、写操作 |
 | `config.service.ts` | `backend/config.service.ts` | 配置文件改为 `.GitHubActions/config.json`，回退读取 `.GitHubBoard/github-sync.json` |
 | （无） | `backend/git.service.ts`、`backend/repo.service.ts` | 根据 git remote 自动识别仓库，见[定位机制](./项目到GitHub仓库的定位机制.md) |
-| `ai.service.ts` | `backend/diagnose.service.ts`（二期） | 失败诊断：annotations 加失败 step 的日志尾部 |
+| `ai.service.ts` | `backend/diagnose.ts`（纯函数）+ `actions.service.ts` 的 `diagnoseRun` | 失败诊断：annotations 加失败 step 的日志尾部，不调用 AI，整理成文本交给 Claude |
 | `skill/SKILL.md`（`/github-task`） | `skill/SKILL.md`（`/gh-actions`） | 优先调用 `gh` CLI |
 | 30 秒定时刷新 | 自适应轮询 | 见 4.4 |
 
@@ -102,8 +105,10 @@
 | `POST /workflows/:id/dispatch` | `{ref, inputs}`，带 `return_run_details` | MVP |
 | `POST /runs/:id/rerun`、`/rerun-failed`、`/cancel`，`POST /jobs/:id/rerun` | 写操作 | MVP |
 | `GET /jobs/:id/annotations` | 结构化的错误和警告 | 二期 |
+| `GET /runs/:id/diagnosis` | 失败 job 的 annotations（已定位到 step 和行）、失败 step 日志尾部、给 Claude 的 markdown | 二期 |
 | `GET /runs/:id/artifacts`，`POST /artifacts/:id/download` | 列出 artifact，下载到项目目录 | 二期 |
 | `GET/POST /runs/:id/pending-deployments` | 部署审批 | 二期 |
+| `GET /head-status?sha=` | 当前 HEAD 提交上每个 workflow 最新一次 run 的汇总 | 二期 |
 
 **日志切分方法**：jobs API 返回每个 step 的 `started_at` 和 `completed_at`（精确到秒），日志每行以 ISO 时间戳开头。把每一行归到"`started_at` 不晚于该行时间的最后一个 step"，同一秒内的边界行可能归错，可以接受。处理时去掉 ANSI 转义，保留 `##[group]`、`##[error]`、`##[warning]` 标记供前端着色。已完成 job 的完整日志在内存里缓存（限制条数），切换 step 时不重复下载。
 
@@ -129,7 +134,7 @@
 
 ### 4.5 Skill：`/gh-actions`
 
-和 Claude Code 结合时最有价值的场景是"CI 挂了，让 Claude 看日志并修代码"。Skill 优先调用 `gh` CLI：`gh run list --branch`、`gh run view --log-failed`、`gh run rerun --failed`、`gh run watch`、`gh workflow run -f key=val`。如果没装 `gh`，再回退到读取插件配置里的 token，用 curl 调用 REST。二期可以在插件里加"复制失败上下文"按钮，把 annotations 和失败日志尾部整理成一段 prompt。
+和 Claude Code 结合时最有价值的场景是"CI 挂了，让 Claude 看日志并修代码"。Skill 优先调用 `gh` CLI：`gh run list --branch`、`gh run view --log-failed`、`gh run rerun --failed`、`gh run watch`、`gh workflow run -f key=val`。如果没装 `gh`，再回退到读取插件配置里的 token，用 curl 调用 REST。插件的失败诊断面板另有"复制给 Claude"按钮（二期已实现），把 annotations 和失败日志尾部整理成一段 prompt。
 
 ### 4.6 token 来源
 
@@ -145,7 +150,7 @@
 | --- | --- | --- |
 | 骨架 | 工程配置、插件契约、配置与仓库识别、ETag 客户端、workflow/run 列表和 run 详情 | 已完成 |
 | MVP | 按 step 切分日志、rerun/cancel、带 inputs 的 dispatch、确认框、`/gh-actions` skill | 已完成（见第 7 节，写操作待真实仓库验证） |
-| 二期 | 失败诊断（annotations + AI）、artifacts、部署审批、当前 HEAD 的 CI 状态提示 | 约 1 周 |
+| 二期 | 失败诊断（annotations + 复制给 Claude）、artifacts、部署审批、当前 HEAD 的 CI 状态提示 | 已完成（见 7.2 节，部署审批待真实仓库验证） |
 | 三期 | caches 管理、用量统计、variables 管理、workflow 文件校验（actionlint） | 按需 |
 
 secrets 管理需要先用 libsodium sealed box 加密再上传，复杂度和风险都更高，建议放到最后，或者不做。
@@ -180,3 +185,19 @@ secrets 管理需要先用 libsodium sealed box 加密再上传，复杂度和�
 ### 7.1 日志切分的实测结果
 
 `cli/cli` 的 build job（898 行，10 个 step）：每个 step 的首行都正确落在 `##[group]Run ...` 上，失败 step 的末行是 `Process completed with exit code 1.`，`Post job cleanup.` 和 `Cleaning up orphan processes` 分别归到 post 步骤和 Complete job。切分规则见 `src/backend/logs.parse.ts` 顶部注释。
+
+### 7.2 二期实现现状（2026-12-07）
+
+| 功能 | 文件 | 验证方式 |
+| --- | --- | --- |
+| 失败诊断：annotations、失败 step 日志尾部、"复制给 Claude" 的 markdown | `diagnose.ts`、`actions.service.ts`、`RunExtras.tsx` | 单元测试 + 真实仓库 |
+| 从诊断"定位日志"：展开 job 和 step，滚动并高亮对应行 | `RunDetail.tsx`、`LogViewer.tsx` | 浏览器 |
+| 日志默认滚到最后一条报错（没有报错时滚到底部） | `LogViewer.tsx` | 浏览器 |
+| artifacts 列表、下载到 `.GitHubActions/artifacts/<runId>/`（不解压，上限 1GB） | `actions.service.ts`、`github.client.ts` | 真实仓库（58.9MB） |
+| 部署审批：只允许审批 `current_user_can_approve` 的环境，确认后提交 | `actions.service.ts`、`RunExtras.tsx` | **仅单元测试（模拟 GitHub）** |
+| 顶栏当前提交 CI 徽标（运行中 10 秒刷新，否则 60 秒） | `HeadBadge.tsx` | 单元测试 + 真实仓库 |
+
+**annotation 定位**：annotation 的 `start_line` 和解析出的 job 日志行号不是同一套编号（实测 346 对 571），所以按消息文本匹配
+`##[error]` / `##[warning]` 行。problem matcher 产生的 annotation 在日志里没有对应行，这类只显示、不提供"定位日志"。
+
+**诊断面板的触发条件**：run 结论是 failure、timed_out 或 startup_failure。run 没有 job 时（例如 workflow 文件本身有错），面板提示没有失败的 job。

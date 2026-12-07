@@ -118,7 +118,59 @@ const routes: Route[] = [
     },
   },
 
+  {
+    method: 'GET', pattern: /^\/jobs\/(\d+)\/annotations$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return actions.getJobAnnotations(await repoService.openSession(projectPath), id);
+    },
+  },
+  {
+    method: 'GET', pattern: /^\/runs\/(\d+)\/diagnosis$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return actions.diagnoseRun(await repoService.openSession(projectPath), id);
+    },
+  },
+  {
+    method: 'GET', pattern: /^\/runs\/(\d+)\/artifacts$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return actions.listArtifacts(await repoService.openSession(projectPath), id);
+    },
+  },
+  {
+    method: 'GET', pattern: /^\/runs\/(\d+)\/pending-deployments$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return actions.listPendingDeployments(await repoService.openSession(projectPath), id);
+    },
+  },
+  {
+    method: 'GET', pattern: /^\/head-status$/,
+    handler: async ({ projectPath, query }) => {
+      const sha = query.get('sha') ?? '';
+      if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new AppError('BAD_REQUEST', 'sha 格式不正确');
+      return actions.getHeadStatus(await repoService.openSession(projectPath), sha);
+    },
+  },
+
   // ---- 写操作：前端必须先让用户确认 ----
+  {
+    method: 'POST', pattern: /^\/artifacts\/(\d+)\/download$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return actions.downloadArtifact(await repoService.openSession(projectPath), projectPath, id);
+    },
+  },
+  {
+    method: 'POST', pattern: /^\/runs\/(\d+)\/pending-deployments$/,
+    handler: async ({ projectPath, params, body }) => {
+      const id = idParam(params[0]);
+      const payload = await body();
+      return actions.reviewDeployments(await repoService.openSession(projectPath), id, payload);
+    },
+  },
   {
     method: 'POST', pattern: /^\/workflows\/(\d+)\/dispatch$/,
     handler: async ({ projectPath, params, body }) => {

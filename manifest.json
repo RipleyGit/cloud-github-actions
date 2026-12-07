@@ -1,7 +1,7 @@
 {
   "name": "cloud-github-actions",
   "displayName": "GitHub Actions",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "在 CloudCLI 中查看和操作当前项目的 GitHub Actions：workflow、run、job 日志、重跑与手动触发",
   "author": "RipleyGit",
   "slot": "tab",

@@ -228,3 +228,92 @@ export interface DispatchResult {
 }
 
 export type RunAction = 'rerun' | 'rerun-failed' | 'cancel';
+
+// ---- 失败诊断 ----
+
+export type AnnotationLevel = 'failure' | 'warning' | 'notice';
+
+export interface Annotation {
+  level: AnnotationLevel;
+  title: string;
+  message: string;
+  /** 只在指向仓库中真实文件时存在（runner 自身的报错 path 为 ".github"，不返回） */
+  file?: string;
+  fileLine?: number;
+  /** 定位到的 step 和日志行号（整份 job 日志里的行号）；定位失败时为空 */
+  step?: number;
+  line?: number;
+}
+
+export interface FailedStepSummary {
+  number: number;
+  name: string;
+  /** 失败 step 日志的最后若干行 */
+  tail: LogLine[];
+}
+
+export interface JobDiagnosis {
+  jobId: number;
+  jobName: string;
+  conclusion: Conclusion;
+  htmlUrl: string;
+  annotations: Annotation[];
+  failedSteps: FailedStepSummary[];
+  /** 日志拿不到时的说明 */
+  logNote?: string;
+}
+
+export interface RunDiagnosis {
+  jobs: JobDiagnosis[];
+  /** 整理好的失败上下文，可直接粘贴给 Claude */
+  markdown: string;
+}
+
+// ---- artifacts ----
+
+export interface Artifact {
+  id: number;
+  name: string;
+  sizeInBytes: number;
+  expired: boolean;
+  expiresAt: string | null;
+  /** GitHub 网页上的下载地址（需要浏览器已登录 GitHub） */
+  htmlUrl: string;
+}
+
+export interface ArtifactDownloadResult {
+  /** 保存到的文件，相对项目根目录 */
+  relativePath: string;
+  bytes: number;
+}
+
+// ---- 部署审批 ----
+
+export interface PendingDeployment {
+  environmentId: number;
+  environmentName: string;
+  environmentUrl: string | null;
+  waitTimer: number;
+  waitTimerStartedAt: string | null;
+  currentUserCanApprove: boolean;
+  reviewers: string[];
+}
+
+export interface ReviewRequest {
+  environmentIds: number[];
+  state: 'approved' | 'rejected';
+  comment: string;
+}
+
+// ---- 当前提交的 CI 状态 ----
+
+export interface HeadStatus {
+  sha: string;
+  total: number;
+  success: number;
+  failure: number;
+  active: number;
+  other: number;
+  /** 当前提交在 GitHub 上没有任何 run（通常是还没 push） */
+  none: boolean;
+}

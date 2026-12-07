@@ -6,6 +6,7 @@ import { usePolling } from './usePolling';
 import { StatusIcon, statusLabel } from './StatusIcon';
 import { LogViewer } from './LogViewer';
 import type { ConfirmRequest } from './ConfirmDialog';
+import { ArtifactsPanel, DeploymentsPanel, DiagnosisPanel, type LogFocus } from './RunExtras';
 import { duration, relativeTime, shortSha } from './format';
 
 interface Props {
@@ -26,9 +27,9 @@ function defaultStep(job: Job): number | null {
   return running ? running.number : null;
 }
 
-const StepItem: React.FC<{ client: Client; job: Job; step: Step; open: boolean; onToggle(): void }> = (
-  { client, job, step, open, onToggle },
-) => {
+const StepItem: React.FC<{
+  client: Client; job: Job; step: Step; open: boolean; onToggle(): void; focus?: { line: number; nonce: number };
+}> = ({ client, job, step, open, onToggle, focus }) => {
   const hasLog = step.status !== 'queued' && step.status !== 'pending' && step.conclusion !== 'skipped';
   return (
     <li className="cga-step-wrap">
@@ -38,17 +39,29 @@ const StepItem: React.FC<{ client: Client; job: Job; step: Step; open: boolean; 
         <span className="cga-step__name">{step.name}</span>
         <span className="cga-step__time">{duration(step.startedAt, step.completedAt)}</span>
       </button>
-      {open && <LogViewer client={client} jobId={job.id} step={step.number} jobStatus={job.status} />}
+      {open && <LogViewer client={client} jobId={job.id} step={step.number} jobStatus={job.status} focus={focus} />}
     </li>
   );
 };
 
-const JobItem: React.FC<{ client: Client; job: Job; onRerun(job: Job): void }> = ({ client, job, onRerun }) => {
+const JobItem: React.FC<{ client: Client; job: Job; onRerun(job: Job): void; focus: LogFocus | null }> = (
+  { client, job, onRerun, focus },
+) => {
   const [open, setOpen] = useState(() => job.conclusion === 'failure' || job.status === 'in_progress');
   const [openSteps, setOpenSteps] = useState<Set<number>>(() => {
     const s = defaultStep(job);
     return new Set(s === null ? [] : [s]);
   });
+  const myFocus = focus && focus.jobId === job.id ? focus : null;
+  const rootRef = useRef<HTMLLIElement>(null);
+
+  // 从失败诊断点击"定位日志"：展开 job 和对应 step，并把 job 滚到可见区域
+  useEffect(() => {
+    if (!myFocus) return;
+    setOpen(true);
+    setOpenSteps(prev => (prev.has(myFocus.step) ? prev : new Set([...prev, myFocus.step])));
+    rootRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [myFocus?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleStep = (n: number) => setOpenSteps(prev => {
     const next = new Set(prev);
     if (next.has(n)) next.delete(n);
@@ -57,7 +70,7 @@ const JobItem: React.FC<{ client: Client; job: Job; onRerun(job: Job): void }> =
   });
 
   return (
-    <li className="cga-job">
+    <li className="cga-job" ref={rootRef}>
       <div className="cga-job__head">
         <button className="cga-job__toggle" onClick={() => setOpen(o => !o)} aria-expanded={open}>
           <span className="cga-job__caret">{open ? '▾' : '▸'}</span>
@@ -80,6 +93,7 @@ const JobItem: React.FC<{ client: Client; job: Job; onRerun(job: Job): void }> =
               step={s}
               open={openSteps.has(s.number)}
               onToggle={() => toggleStep(s.number)}
+              focus={myFocus && myFocus.step === s.number ? { line: myFocus.line, nonce: myFocus.nonce } : undefined}
             />
           ))}
           {job.steps.length === 0 && <li className="cga-step cga-muted">暂无 step 信息</li>}
@@ -92,11 +106,13 @@ const JobItem: React.FC<{ client: Client; job: Job; onRerun(job: Job): void }> =
 export const RunDetail: React.FC<Props> = ({ client, runId, onClose, confirm, notify }) => {
   const [data, setData] = useState<RunDetailData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [focus, setFocus] = useState<LogFocus | null>(null);
   const seq = useRef(0);
 
   useEffect(() => {
     setData(null);
     setError(null);
+    setFocus(null);
   }, [runId]);
 
   const load = useCallback(async () => {
@@ -182,12 +198,25 @@ export const RunDetail: React.FC<Props> = ({ client, runId, onClose, confirm, no
       )}
       {error && <div className="cga-notice cga-notice--error">{error}</div>}
       {!data && !error && <div className="cga-empty">加载中…</div>}
+      {run?.status === 'waiting' && (
+        <DeploymentsPanel client={client} runId={runId} confirm={confirm} notify={notify} onReviewed={() => void load()} />
+      )}
+      {run && run.status === 'completed' && run.conclusion && FAILED.has(run.conclusion) && (
+        <DiagnosisPanel
+          client={client}
+          runId={runId}
+          attempt={run.runAttempt}
+          notify={notify}
+          onFocus={f => setFocus(prev => ({ ...f, nonce: (prev?.nonce ?? 0) + 1 }))}
+        />
+      )}
       {data && (
         <ul className="cga-jobs">
-          {data.jobs.map(j => <JobItem key={j.id} client={client} job={j} onRerun={onRerunJob} />)}
+          {data.jobs.map(j => <JobItem key={j.id} client={client} job={j} onRerun={onRerunJob} focus={focus} />)}
           {data.jobs.length === 0 && <li className="cga-empty">暂无 job</li>}
         </ul>
       )}
+      {run?.status === 'completed' && <ArtifactsPanel client={client} runId={runId} notify={notify} />}
     </aside>
   );
 };
