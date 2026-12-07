@@ -155,3 +155,14 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# ---- cloud-github-actions 插件 ----
+# 宿主通过 git clone 安装插件并直接使用 dist/，构建产物必须提交（覆盖上面 Nuxt 段的 dist 规则）
+!/dist/
+# 本地参考项目（软链接），不提交
+/claude-github-issue
+# 测试临时构建目录
+.test-build/
+# 插件写入项目的配置（含 token），本仓库自测时也不提交
+.GitHubActions/
+.GitHubBoard/
