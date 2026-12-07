@@ -37,6 +37,16 @@ git add src dist ...                              # 源码和 dist 一起提交
 新增路由：在 `server.ts` 的 `routes` 里登记，业务放 `*.service.ts`，前端在 `rpc.ts` 加对应方法。
 未实现的功能用 `notImplemented()`，保持统一的错误结构。
 
+## 本地调试
+
+```bash
+npm run build && node scripts/dev-host.mjs <项目路径> [端口]   # 默认 http://127.0.0.1:5174/
+```
+
+`scripts/dev-host.mjs` 模拟宿主：启动 dist/backend.js、转发 /rpc/*、调用 mount(container, api)。
+
 ## 当前进度
 
-骨架已完成，MVP 待办（日志、dispatch、rerun/cancel、确认框）见设计文档第 5、7 节。
+MVP 已完成：日志按 step 切分、dispatch、rerun/cancel、确认框。写操作只有模拟 GitHub 的单元测试，
+没有对真实仓库执行过。下一步见设计文档第 5 节（二期：annotations 失败诊断、artifacts、部署审批）。
+`npm test` 不访问网络，写操作的测试一律用模拟 fetch。

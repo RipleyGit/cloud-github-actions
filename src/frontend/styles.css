@@ -277,3 +277,131 @@
   .cga-workflows { display: none; }
   .cga-row { flex-direction: column; gap: 0; }
 }
+
+/* ---- MVP：工具栏、写操作、日志 ---- */
+.cga-root { --cga-warning: #d29922; }
+.cga-root.cga-light { --cga-warning: #9a6700; }
+
+.cga-text-error { color: var(--cga-failure); }
+.cga-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cga-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.cga-link:hover { text-decoration: underline; }
+
+.cga-btn--small { padding: 1px 8px; font-size: 12px; }
+.cga-btn--danger { background: var(--cga-failure); border-color: var(--cga-failure); color: #fff; }
+.cga-btn--danger:hover { background: var(--cga-failure); filter: brightness(1.1); }
+.cga-btn--danger-outline { color: var(--cga-failure); border-color: var(--cga-failure); }
+
+.cga-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cga-border);
+  flex-wrap: wrap;
+}
+.cga-toolbar__title { font-weight: 600; }
+.cga-toolbar__action { margin-left: auto; }
+
+.cga-detail__actions {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cga-border);
+}
+
+/* job 头部：左侧可点击展开，右侧是按钮 */
+.cga-job__head { padding: 0 12px 0 0; cursor: default; }
+.cga-job__head:hover { background: transparent; }
+.cga-job__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--cga-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cga-job__toggle:hover { background: var(--cga-hover); }
+
+.cga-step-wrap { list-style: none; }
+button.cga-step {
+  width: 100%;
+  padding: 4px 12px 4px 22px;
+  border: 0;
+  background: transparent;
+  color: var(--cga-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.cga-step:hover:not(:disabled) { background: var(--cga-hover); }
+button.cga-step:disabled { cursor: default; }
+
+.cga-log {
+  margin: 2px 12px 8px 30px;
+  border: 1px solid var(--cga-border);
+  border-radius: 6px;
+  background: var(--cga-surface);
+  max-height: 480px;
+  overflow: auto;
+}
+.cga-log--message { padding: 8px 10px; font-size: 12px; }
+.cga-log__truncated {
+  position: sticky;
+  top: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--cga-muted);
+  background: var(--cga-surface);
+  border-bottom: 1px solid var(--cga-border);
+}
+.cga-log__body {
+  margin: 0;
+  padding: 6px 0;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.cga-log__line { display: flex; padding: 0 10px; }
+.cga-log__line:hover { background: var(--cga-hover); }
+.cga-log__n {
+  flex-shrink: 0;
+  width: 44px;
+  padding-right: 10px;
+  text-align: right;
+  color: var(--cga-muted);
+  user-select: none;
+}
+.cga-log__text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.cga-log__line--group .cga-log__text { font-weight: 600; }
+.cga-log__line--group .cga-log__text::before { content: '▸ '; color: var(--cga-muted); }
+.cga-log__line--endgroup { display: none; }
+.cga-log__line--error { background: rgba(248, 81, 73, 0.12); }
+.cga-log__line--error .cga-log__text { color: var(--cga-failure); }
+.cga-log__line--warning .cga-log__text { color: var(--cga-warning); }
+.cga-log__line--notice .cga-log__text { color: var(--cga-accent); }
+.cga-log__line--command .cga-log__text, .cga-log__line--debug .cga-log__text { color: var(--cga-muted); }
+
+.cga-modal__body--small { width: min(420px, 100%); }
+.cga-confirm__message { margin-bottom: 12px; }
+.cga-modal__hint { margin-right: auto; align-self: center; font-size: 12px; }
+.cga-modal__body select {
+  padding: 5px 8px;
+  border: 1px solid var(--cga-border);
+  border-radius: 6px;
+  background: var(--cga-surface);
+  color: var(--cga-text);
+  font: inherit;
+}
+.cga-row--inline { align-items: center; }
+.cga-row--inline input { flex: 1; min-width: 0; }

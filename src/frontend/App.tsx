@@ -8,6 +8,8 @@ import { WorkflowList } from './WorkflowList';
 import { RunList } from './RunList';
 import { RunDetail } from './RunDetail';
 import { SettingsModal } from './SettingsModal';
+import { ConfirmDialog, type ConfirmRequest } from './ConfirmDialog';
+import { DispatchModal } from './DispatchModal';
 
 // 轮询间隔，见设计文档 4.4 节
 const RUNS_ACTIVE_MS = 5000;
@@ -34,6 +36,8 @@ export const App: React.FC = () => {
   const [selectedRun, setSelectedRun] = useState<number | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
+  const [showDispatch, setShowDispatch] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const runsSeq = useRef(0);
 
@@ -46,6 +50,8 @@ export const App: React.FC = () => {
     setRuns(null);
     setRunsError(null);
     setSelectedRun(null);
+    setConfirmReq(null);
+    setShowDispatch(false);
   }, [projectPath]);
 
   const loadContext = useCallback(async () => {
@@ -86,8 +92,16 @@ export const App: React.FC = () => {
       if (mine === runsSeq.current) setRunsError(errorMessage(e));
     }
   }, [client, ready, selectedWorkflow, branch]);
+  // 切换 workflow 或分支筛选时先清空列表，避免在新标题下显示旧筛选的数据
+  useEffect(() => {
+    setRuns(null);
+    setRunsError(null);
+  }, [selectedWorkflow, branch]);
+
   const hasActive = runs?.runs.some(r => isActiveStatus(r.status)) ?? false;
   usePolling(loadRuns, hasActive ? RUNS_ACTIVE_MS : RUNS_IDLE_MS, [loadRuns, refreshKey]);
+
+  const currentWorkflow = workflows.find(w => w.id === selectedWorkflow) ?? null;
 
   useEffect(() => {
     if (!toast) return;
@@ -135,14 +149,52 @@ export const App: React.FC = () => {
       <div className="cga-layout">
         <WorkflowList workflows={workflows} selected={selectedWorkflow} onSelect={setSelectedWorkflow} />
         <main className="cga-main">
+          {currentWorkflow && (
+            <div className="cga-toolbar">
+              <span className="cga-toolbar__title">{currentWorkflow.name}</span>
+              <code className="cga-muted">{currentWorkflow.path}</code>
+              <button
+                className="cga-btn cga-btn--primary cga-toolbar__action"
+                onClick={() => setShowDispatch(true)}
+                disabled={currentWorkflow.state !== 'active'}
+                title={currentWorkflow.state !== 'active' ? 'workflow 已禁用' : '手动触发（workflow_dispatch）'}
+              >
+                ▶ 手动触发
+              </button>
+            </div>
+          )}
           <RunList data={runs} error={runsError} selected={selectedRun} onSelect={setSelectedRun} />
         </main>
         {selectedRun !== null && (
-          <RunDetail client={client} runId={selectedRun} onClose={() => setSelectedRun(null)} />
+          <RunDetail
+            client={client}
+            runId={selectedRun}
+            onClose={() => setSelectedRun(null)}
+            confirm={setConfirmReq}
+            notify={msg => {
+              setToast(msg);
+              void loadRuns();
+            }}
+          />
         )}
       </div>
     );
   }
+
+  const dispatch = showDispatch && currentWorkflow && (
+    <DispatchModal
+      client={client}
+      workflow={currentWorkflow}
+      defaultRef={pctx?.branch ?? ''}
+      onClose={() => setShowDispatch(false)}
+      onDispatched={runId => {
+        setShowDispatch(false);
+        setToast(runId ? '已触发，正在打开新的 run' : '已触发，新的 run 稍后会出现在列表中');
+        if (runId) setSelectedRun(runId);
+        void loadRuns();
+      }}
+    />
+  );
 
   const repo = pctx?.repo;
   return (
@@ -179,6 +231,8 @@ export const App: React.FC = () => {
       {toast && <div className="cga-toast" role="status">{toast}</div>}
       {body}
       {settings}
+      {dispatch}
+      {confirmReq && <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />}
     </div>
   );
 };

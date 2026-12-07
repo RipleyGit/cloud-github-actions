@@ -158,3 +158,73 @@ export interface RunDetail {
   run: Run;
   jobs: Job[];
 }
+
+// ---- 日志 ----
+
+export type LogLineKind = 'plain' | 'group' | 'endgroup' | 'error' | 'warning' | 'notice' | 'debug' | 'command';
+
+export interface LogLine {
+  /** 在整个 job 日志中的行号，从 1 开始 */
+  n: number;
+  kind: LogLineKind;
+  /** 已去掉时间戳、ANSI 转义和 ##[xxx] 前缀 */
+  text: string;
+}
+
+export type JobLogs =
+  | {
+    ready: true;
+    jobStatus: RunStatus;
+    /** 请求的 step；null 表示整个 job */
+    step: number | null;
+    lines: LogLine[];
+    /** 该 step（或整个 job）的总行数 */
+    totalLines: number;
+    /** 只返回了尾部 tail 行 */
+    truncated: boolean;
+    /** 每个 step 分到的行数，用于前端展示 */
+    steps: Array<{ number: number; lineCount: number }>;
+  }
+  | {
+    ready: false;
+    jobStatus: RunStatus;
+    reason: string;
+    retryAfterMs: number;
+  };
+
+// ---- 手动触发（workflow_dispatch） ----
+
+export type DispatchInputType = 'string' | 'boolean' | 'choice' | 'number' | 'environment';
+
+export interface DispatchInput {
+  name: string;
+  type: DispatchInputType;
+  description?: string;
+  required: boolean;
+  /** 统一转成字符串；布尔值为 'true' / 'false' */
+  default?: string;
+  /** type 为 choice 时的可选值 */
+  options?: string[];
+}
+
+export interface WorkflowInputs {
+  workflowId: number;
+  /** 读取 workflow 文件时使用的 ref */
+  ref: string;
+  dispatchable: boolean;
+  /** dispatchable=false 时的原因 */
+  reason?: string;
+  inputs: DispatchInput[];
+}
+
+export interface DispatchRequest {
+  ref: string;
+  inputs?: Record<string, string | number | boolean>;
+}
+
+export interface DispatchResult {
+  /** 找到的新 run；GitHub 尚未创建出 run 或无法确定时为 null */
+  runId: number | null;
+}
+
+export type RunAction = 'rerun' | 'rerun-failed' | 'cancel';

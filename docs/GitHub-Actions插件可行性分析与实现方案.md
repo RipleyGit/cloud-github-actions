@@ -143,8 +143,8 @@
 
 | 阶段 | 内容 | 粗略工作量（估计） |
 | --- | --- | --- |
-| 骨架（已完成，见第 7 节） | 工程配置、插件契约、配置与仓库识别、ETag 客户端、workflow/run 列表和 run 详情，其余路由先放桩 | 已完成 |
-| MVP | 按 step 切分日志、rerun/cancel、带 inputs 的 dispatch、确认框、自适应轮询的完善、`/gh-actions` skill | 1.5 到 2 周 |
+| 骨架 | 工程配置、插件契约、配置与仓库识别、ETag 客户端、workflow/run 列表和 run 详情 | 已完成 |
+| MVP | 按 step 切分日志、rerun/cancel、带 inputs 的 dispatch、确认框、`/gh-actions` skill | 已完成（见第 7 节，写操作待真实仓库验证） |
 | 二期 | 失败诊断（annotations + AI）、artifacts、部署审批、当前 HEAD 的 CI 状态提示 | 约 1 周 |
 | 三期 | caches 管理、用量统计、variables 管理、workflow 文件校验（actionlint） | 按需 |
 
@@ -157,17 +157,26 @@ secrets 管理需要先用 libsodium sealed box 加密再上传，复杂度和�
 3. **API 配额**：多个项目同时打开时轮询会叠加，ETag 缓存和"隐藏时暂停"是必做项。
 4. **GHES 识别**：非 github.com 的主机无法仅凭 URL 判断是否为 GitHub Enterprise Server，详见定位机制文档第 4 节。
 
-## 7. 骨架实现现状
+## 7. 实现现状（MVP，2026-12-07）
 
-| 模块 | 文件 | 状态 |
-| --- | --- | --- |
-| 插件声明与构建 | `manifest.json`、`vite.config.ts`、`package.json` | 完成 |
-| 后端入口、路由、ready 信号、skill 安装 | `src/backend/server.ts`、`src/backend/http.ts` | 完成 |
-| 配置读写、自动追加 `.gitignore` | `src/backend/config.service.ts` | 完成 |
-| git 信息与仓库识别 | `src/backend/git.service.ts`、`src/backend/repo.service.ts`、`src/shared/remote.ts` | 完成 |
-| ETag 客户端 | `src/backend/github.client.ts` | 完成 |
-| workflows、runs、run 详情 | `src/backend/actions.service.ts` | 完成 |
-| 日志、inputs、dispatch、rerun/cancel | 路由已注册 | 桩，返回 `NOT_IMPLEMENTED` |
-| 前端：设置、workflow 列表、run 列表、run 详情（jobs/steps） | `src/frontend/*` | 完成（基础版） |
-| 测试：remote 解析、ETag 客户端、配置 | `tests/*` | 完成 |
-| `/gh-actions` skill | `skill/SKILL.md` | 初版 |
+| 模块 | 文件 | 状态 | 验证方式 |
+| --- | --- | --- | --- |
+| 插件声明与构建 | `manifest.json`、`vite.config.ts`、`package.json` | 完成 | 构建 |
+| 后端入口、路由、ready 信号、skill 安装 | `src/backend/server.ts`、`src/backend/http.ts` | 完成 | curl |
+| 配置读写、自动追加 `.gitignore` | `src/backend/config.service.ts` | 完成 | 单元测试 |
+| git 信息与仓库识别 | `git.service.ts`、`repo.service.ts`、`src/shared/remote.ts` | 完成 | 单元测试 + 真实仓库 |
+| ETag 客户端、日志下载（手动跟随 302） | `src/backend/github.client.ts` | 完成 | 单元测试 + 真实仓库 |
+| workflows、runs、run 详情 | `src/backend/actions.service.ts` | 完成 | 真实仓库 |
+| 按 step 切分日志 | `logs.parse.ts`、`logs.service.ts` | 完成 | 单元测试 + 真实日志 |
+| workflow_dispatch 参数解析与校验 | `workflow-inputs.ts` | 完成 | 单元测试 + 真实 workflow |
+| 手动触发、rerun、rerun-failed、cancel、单 job 重跑 | `actions.service.ts` | 完成 | **仅单元测试（模拟 GitHub）** |
+| 前端：日志查看、确认框、dispatch 表单 | `LogViewer.tsx`、`ConfirmDialog.tsx`、`DispatchModal.tsx` | 完成 | 本地模拟宿主 + 浏览器 |
+| 本地模拟宿主 | `scripts/dev-host.mjs` | 完成 | — |
+| `/gh-actions` skill | `skill/SKILL.md` | 初版 | 未实测 |
+
+验证用的真实仓库是 `cli/cli`（只读）。写操作没有对任何真实仓库执行过，需要在你自己的仓库上手动验证一次。
+插件还没有装进 CloudCLI 宿主运行过；本地模拟宿主按宿主源码的契约实现（Blob 之外的部分一致：`mount(container, api)`、RPC 转发、ready 信号）。
+
+### 7.1 日志切分的实测结果
+
+`cli/cli` 的 build job（898 行，10 个 step）：每个 step 的首行都正确落在 `##[group]Run ...` 上，失败 step 的末行是 `Process completed with exit code 1.`，`Post job cleanup.` 和 `Cleaning up orphan processes` 分别归到 post 步骤和 Complete job。切分规则见 `src/backend/logs.parse.ts` 顶部注释。

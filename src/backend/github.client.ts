@@ -98,6 +98,30 @@ export class GithubClient {
     return text ? (JSON.parse(text) as T) : null;
   }
 
+  /**
+   * 下载日志文本。GitHub 返回 302 跳转到带签名的 blob 地址，这里手动跟随跳转，
+   * 第二个请求不带 Authorization，避免把 token 发给其他主机。
+   * 日志尚未生成（运行中的 job 常见 404）时返回 null；超过 maxBytes 时只保留尾部。
+   */
+  async getLogText(apiPath: string, maxBytes: number): Promise<{ text: string; truncatedHead: boolean } | null> {
+    let res = await this.send(this.opts.apiBase + apiPath, {
+      method: 'GET',
+      headers: this.headers(),
+      redirect: 'manual',
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      if (!location || !/^https:\/\//i.test(location)) {
+        throw new AppError('GITHUB_ERROR', 'GitHub 返回了无效的日志下载地址');
+      }
+      res = await this.send(location, { method: 'GET', redirect: 'follow' });
+    }
+    if (res.status === 404) return null;
+    if (res.status === 410) throw new AppError('GITHUB_ERROR', '日志已过期，GitHub 不再保留', 410);
+    if (!res.ok) throw await toGithubError(res);
+    return readTail(res, maxBytes);
+  }
+
   private async send(url: string, init: RequestInit): Promise<Response> {
     try {
       return await this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(this.opts.timeoutMs ?? 15000) });
@@ -106,6 +130,34 @@ export class GithubClient {
       throw new AppError('GITHUB_ERROR', name === 'TimeoutError' ? '请求 GitHub 超时' : `无法连接 GitHub：${(e as Error).message}`);
     }
   }
+}
+
+/** 读取响应体，超过 maxBytes 时丢弃开头部分，只保留尾部 */
+async function readTail(res: Response, maxBytes: number): Promise<{ text: string; truncatedHead: boolean }> {
+  if (!res.body) return { text: '', truncatedHead: false };
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let truncatedHead = false;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    size += value.length;
+    while (size > maxBytes && chunks.length > 1) {
+      size -= (chunks.shift() as Uint8Array).length;
+      truncatedHead = true;
+    }
+  }
+  let buf = Buffer.concat(chunks);
+  if (buf.length > maxBytes) {
+    buf = buf.subarray(buf.length - maxBytes);
+    truncatedHead = true;
+  }
+  let text = buf.toString('utf8');
+  // 截断后第一行通常不完整，丢掉
+  if (truncatedHead) text = text.slice(text.indexOf('\n') + 1);
+  return { text, truncatedHead };
 }
 
 async function toGithubError(res: Response): Promise<AppError> {
@@ -119,6 +171,9 @@ async function toGithubError(res: Response): Promise<AppError> {
     const reset = Number(res.headers.get('x-ratelimit-reset'));
     const when = reset ? new Date(reset * 1000).toLocaleTimeString() : '稍后';
     return new AppError('GITHUB_ERROR', `GitHub API 配额已用完，${when} 恢复`, res.status);
+  }
+  if (res.status === 403 && /resource not accessible/i.test(message)) {
+    return new AppError('GITHUB_ERROR', 'token 没有执行此操作的权限（需要 Actions 写权限）', 403);
   }
   if (res.status === 404) return new AppError('GITHUB_ERROR', '资源不存在，或 token 没有该仓库的访问权限', 404);
   return new AppError('GITHUB_ERROR', `GitHub 返回 ${res.status}${message ? `：${message}` : ''}`, res.status);

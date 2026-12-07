@@ -1,7 +1,8 @@
 // 对 api.rpc 的类型化封装：自动带上 ?path=，把 {ok:false} 转成 RpcError 抛出。
 
 import type {
-  ConfigInput, ConfigView, ErrorCode, ProjectContext, RpcResult, RunDetail, RunList, SaveConfigResult, Workflow,
+  ConfigInput, ConfigView, DispatchRequest, DispatchResult, ErrorCode, JobLogs, ProjectContext, RpcResult, RunAction,
+  RunDetail, RunList, SaveConfigResult, Workflow, WorkflowInputs,
 } from '../shared/types';
 import type { PluginAPI } from './host';
 
@@ -47,6 +48,16 @@ export function createClient(api: PluginAPI, projectPath: string) {
     workflows: () => call<Workflow[]>('GET', url('/workflows')),
     runs: (f: { workflow?: number; branch?: string; page?: number }) => call<RunList>('GET', url('/runs', f)),
     run: (id: number) => call<RunDetail>('GET', url(`/runs/${id}`)),
+    jobLogs: (jobId: number, step?: number, tail?: number) =>
+      call<JobLogs>('GET', url(`/jobs/${jobId}/logs`, { step, tail })),
+    workflowInputs: (workflowId: number, ref: string) =>
+      call<WorkflowInputs>('GET', url(`/workflows/${workflowId}/inputs`, { ref })),
+    // 写操作带上 {} 请求体，确保宿主转发时带 Content-Type 和 Content-Length
+    dispatch: (workflowId: number, req: DispatchRequest) =>
+      call<DispatchResult>('POST', url(`/workflows/${workflowId}/dispatch`), req),
+    runAction: (runId: number, action: RunAction) =>
+      call<{ accepted: true }>('POST', url(`/runs/${runId}/${action}`), {}),
+    rerunJob: (jobId: number) => call<{ accepted: true }>('POST', url(`/jobs/${jobId}/rerun`), {}),
   };
 }
 

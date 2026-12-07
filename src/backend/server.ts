@@ -3,11 +3,12 @@
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
-import { RUN_STATUS_FILTERS, type RunStatusFilter } from '../shared/types';
-import { AppError, createRouter, notImplemented, type Route } from './http';
+import { RUN_STATUS_FILTERS, type RunAction, type RunStatusFilter } from '../shared/types';
+import { AppError, createRouter, type Route } from './http';
 import * as configService from './config.service';
 import * as repoService from './repo.service';
 import * as actions from './actions.service';
+import { clampTail, getJobLogs } from './logs.service';
 
 const PLUGIN = 'cloud-github-actions';
 const SKILL_NAME = 'gh-actions';
@@ -100,12 +101,46 @@ const routes: Route[] = [
     },
   },
 
-  // ---- MVP 阶段实现：先注册路由，返回统一的 NOT_IMPLEMENTED ----
-  { method: 'GET', pattern: /^\/jobs\/(\d+)\/logs$/, handler: async () => notImplemented('日志查看') },
-  { method: 'GET', pattern: /^\/workflows\/(\d+)\/inputs$/, handler: async () => notImplemented('读取 workflow_dispatch 参数') },
-  { method: 'POST', pattern: /^\/workflows\/(\d+)\/dispatch$/, handler: async () => notImplemented('手动触发 workflow') },
-  { method: 'POST', pattern: /^\/runs\/(\d+)\/(rerun|rerun-failed|cancel)$/, handler: async () => notImplemented('重跑与取消') },
-  { method: 'POST', pattern: /^\/jobs\/(\d+)\/rerun$/, handler: async () => notImplemented('重跑单个 job') },
+  {
+    method: 'GET', pattern: /^\/jobs\/(\d+)\/logs$/,
+    handler: async ({ projectPath, params, query }) => {
+      const id = idParam(params[0]);
+      const step = positiveInt(query.get('step'), 'step');
+      const tail = clampTail(positiveInt(query.get('tail'), 'tail'));
+      return getJobLogs(await repoService.openSession(projectPath), id, step, tail);
+    },
+  },
+  {
+    method: 'GET', pattern: /^\/workflows\/(\d+)\/inputs$/,
+    handler: async ({ projectPath, params, query }) => {
+      const id = idParam(params[0]);
+      return actions.getWorkflowInputs(await repoService.openSession(projectPath), id, query.get('ref'));
+    },
+  },
+
+  // ---- 写操作：前端必须先让用户确认 ----
+  {
+    method: 'POST', pattern: /^\/workflows\/(\d+)\/dispatch$/,
+    handler: async ({ projectPath, params, body }) => {
+      const id = idParam(params[0]);
+      const payload = await body();
+      return actions.dispatchWorkflow(await repoService.openSession(projectPath), id, payload);
+    },
+  },
+  {
+    method: 'POST', pattern: /^\/runs\/(\d+)\/(rerun|rerun-failed|cancel)$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return actions.runAction(await repoService.openSession(projectPath), id, params[1] as RunAction);
+    },
+  },
+  {
+    method: 'POST', pattern: /^\/jobs\/(\d+)\/rerun$/,
+    handler: async ({ projectPath, params }) => {
+      const id = idParam(params[0]);
+      return actions.rerunJob(await repoService.openSession(projectPath), id);
+    },
+  },
 ];
 
 installSkill();

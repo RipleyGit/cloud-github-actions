@@ -2,7 +2,7 @@
 
 A [CloudCLI (claudecodeui)](https://github.com/siteboon/claudecodeui) plugin that adds a **GitHub Actions** tab to each project: workflows, runs on your current branch, jobs and steps. It also installs a `/gh-actions` skill so Claude can read failed CI logs and re-run jobs from chat.
 
-> Status: **skeleton (v0.1.0)**. Read-only views work; logs, re-run/cancel and manual dispatch are planned for the MVP.
+> Status: **MVP (v0.2.0)**. Workflows, runs, per-step logs, re-run / cancel and manual dispatch (with inputs). Write actions are covered by mocked tests only so far.
 > Design docs (Chinese): [docs/](docs/)
 
 ## Install
