@@ -142,7 +142,7 @@
 
 1. `.GitHubActions/config.json` 里的 `token`
 2. `.GitHubBoard/github-sync.json` 里的 `token`（复用 issue 插件的配置，已配置过 issue 插件的项目不用再配一次）
-3. `gh auth token --hostname <host>`：只有配置里 `useGhCli: true` 时才启用。这个 token 拥有 gh 账号的全部权限，所以必须由用户主动开启
+3. `gh auth token --hostname <host>`：只有配置里 `useGhCli: true` 时才启用。这个 token 拥有 gh 账号的全部权限，所以必须由用户主动开启。宿主启动的后端进程 `PATH` 可能不含 Homebrew 等目录（桌面应用直接启动时），因此先试 `PATH` 里的 `gh`，再试 `/opt/homebrew/bin/gh`、`/usr/local/bin/gh`、`/usr/bin/gh`、`/home/linuxbrew/.linuxbrew/bin/gh`（Windows 按 `PATHEXT` 补后缀）
 
 ## 5. 分期计划
 
