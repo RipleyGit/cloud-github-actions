@@ -1,6 +1,7 @@
 // 读取项目的本地 git 信息。一律用 execFile 加参数数组调用，不经过 shell。
 
 import { execFile } from 'child_process';
+import path from 'path';
 import { isSshAliasCandidate } from '../shared/remote';
 
 const GIT_TIMEOUT_MS = 3000;
@@ -62,8 +63,35 @@ export async function resolveSshAlias(alias: string): Promise<string | null> {
   return host && host !== alias.toLowerCase() ? host : null;
 }
 
-/** 读取 gh CLI 为指定主机保存的 token；未安装 gh 或未登录时返回 null */
+/** 常见安装路径，PATHEXT 后缀在 Windows 上补全 */
+const GH_FALLBACK_PATHS = [
+  '/opt/homebrew/bin/gh',
+  '/usr/local/bin/gh',
+  '/usr/bin/gh',
+  '/home/linuxbrew/.linuxbrew/bin/gh',
+];
+
+/** 在 PATH 之外也找一下 gh；返回可执行文件路径，找不到返回 null */
+function ghCandidates(): string[] {
+  if (process.platform === 'win32') {
+    const exts = (process.env.PATHEXT ?? '.EXE').split(';').filter(Boolean).map(e => e.toLowerCase());
+    const dirs = GH_FALLBACK_PATHS.flatMap(p => [
+      ...exts.map(e => path.join(p, `gh${e}`)),
+      path.join(p, 'gh.exe'),
+    ]);
+    return ['gh', ...dirs];
+  }
+  return ['gh', ...GH_FALLBACK_PATHS];
+}
+
+/**
+ * 读取 gh CLI 为指定主机保存的 token；未安装 gh 或未登录时返回 null。
+ * 宿主启动的进程 PATH 可能很精简（桌面应用直接启动时不含 Homebrew 目录），所以找不到 gh 时再试常见安装路径。
+ */
 export async function ghAuthToken(host: string): Promise<string | null> {
-  const token = await run('gh', ['auth', 'token', '--hostname', host], 5000);
-  return token && !/\s/.test(token) ? token : null;
+  for (const cmd of ghCandidates()) {
+    const token = await run(cmd, ['auth', 'token', '--hostname', host], 5000);
+    if (token && !/\s/.test(token)) return token;
+  }
+  return null;
 }
